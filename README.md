@@ -72,6 +72,8 @@ Install from the RoamLoop Claude Code Plugin Marketplace:
 Or register the native MCP stdio server (`11` tools: `hw_scan`, `hw_sense`, `hw_look`, `hw_modbus_read`, `hw_mqtt_read`, `hw_calibrate`, `hw_act_move`, `hw_estop`, `hw_verify_receipts`, `hw_ask_world`, `hw_doctor` — inspect online via [Glama MCP Directory](https://glama.ai/mcp/servers/roamloop/hardware-anything)):
 
 [![roamloop/hardware-anything MCP server](https://glama.ai/mcp/servers/roamloop/hardware-anything/badges/score.svg)](https://glama.ai/mcp/servers/roamloop/hardware-anything)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-roamloop-hardware-anything-5f67500f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-roamloop-hardware-anything-5f67500f)
+
 
 ```json
 {

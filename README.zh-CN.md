@@ -1,4 +1,6 @@
 # Hardware-Anything (`hw`)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-roamloop-hardware-anything-5f67500f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-roamloop-hardware-anything-5f67500f)
+
 
 [English](README.md) · **简体中文** · [PyPI](https://pypi.org/project/hardware-anything/) · [Releases](https://github.com/roamloop/hardware-anything/releases)
 
