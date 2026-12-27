@@ -1,6 +1,10 @@
 # Hardware-Anything (`hw`)
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Releases](https://github.com/roamloop/hardware-anything/releases)
+
+<p align="center">
+  <img src="assets/hero.svg" alt="Hardware-Anything architecture" width="920">
+</p>
 
 **Today's hardware serves humans. Tomorrow's users will be agents.**
 
@@ -16,6 +20,15 @@ Zero external Python dependencies required (Python 3.11+ stdlib). Works in 10 se
 ---
 
 ## Try it in 10 seconds
+
+Install directly from GitHub in one command (Python 3.11+, zero external runtime dependencies):
+
+```sh
+pip install git+https://github.com/roamloop/hardware-anything.git
+hw demo
+```
+
+Or run straight from a source checkout without installing:
 
 ```sh
 git clone https://github.com/roamloop/hardware-anything.git
