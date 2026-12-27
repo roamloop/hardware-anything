@@ -6,10 +6,20 @@
 
 ## 30 秒快速上手
 
+让 Agent 按一次虚拟开关。用 uvx 和 Python 3.11+ 跑下面两条命令，无需外设，也不扫描本机设备。
+
 ```sh
-pip install hardware-anything
+uvx hardware-anything==0.4.0 openenv-demo --seed 7
+uvx hardware-anything==0.4.0 openenv-demo --seed 2594
+```
+
+看 `state.observation`。接触点都是 10.53 毫米。第一组五条命令都完成了，电机走了 21.4 毫米，打滑使负载只动了 2.14 毫米，开关没按到。第二组负载走到 13.1 毫米，`target_triggered` 变成 true。
+
+要保留 `hw` 命令，在选定的 Python 环境执行以下安装和自检。想列出本机设备时再单独运行 `hw scan --json`。
+
+```sh
+python3 -m pip install hardware-anything==0.4.0
 hw doctor
-hw scan --json
 ```
 
 手边暂时没有外接仪器？可在空目录直接体验零硬件编译与自检：
@@ -49,6 +59,14 @@ hw ask-world "check local battery power"
 ```
 
 ## 接入 Claude Code / Codex / Cursor / OpenClaw
+
+**先跑软件自检。** 有 uvx 和 Python 3.11+，可运行 `uvx hardware-anything==0.4.0 doctor`。独立 MCP 客户端通过 stdio 启动 `uvx hardware-anything==0.4.0 mcp`。
+
+Skill 提供使用说明。市场插件会调用 `python3 -m hardware_anything.cli mcp`。请在客户端实际使用的 Python 环境中安装和自检。uvx 使用单独的环境。
+
+```sh
+python3 -m hardware_anything.cli doctor
+```
 
 安装为跨框架 Agent Skill：
 

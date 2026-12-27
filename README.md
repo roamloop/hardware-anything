@@ -11,10 +11,20 @@ Give Claude Code, Codex, Cursor, or OpenClaw direct access to real physical hard
 
 ## 30-second quickstart
 
+Can an agent press a virtual switch? Try these two runs with uvx and Python 3.11+. No camera, sensor or device scan.
+
 ```sh
-pip install hardware-anything
+uvx hardware-anything==0.4.0 openenv-demo --seed 7
+uvx hardware-anything==0.4.0 openenv-demo --seed 2594
+```
+
+Check `state.observation`. At the same 10.53 mm contact point, the first motor travels 21.4 mm but the load moves just 2.14 mm. All five commands complete. The switch stays open. In the second run the load reaches 13.1 mm and `target_triggered` becomes true. The difference is drive slip.
+
+To keep `hw` installed, run the following in a Python environment of your choice. Run `hw scan --json` separately if you want to enumerate local devices.
+
+```sh
+python3 -m pip install hardware-anything==0.4.0
 hw doctor
-hw scan --json
 ```
 
 No lab hardware attached right now? Run the zero-hardware compile & check flow in a clean directory:
@@ -55,6 +65,14 @@ hw ask-world "check local battery power"
 ```
 
 ## Connect to Claude Code, Codex, Cursor, or OpenClaw
+
+**Start with a software check.** With uvx and Python 3.11+, run `uvx hardware-anything==0.4.0 doctor`. For standalone MCP clients, use `uvx hardware-anything==0.4.0 mcp` over stdio.
+
+The Skill adds instructions. The Marketplace plugin launches `python3 -m hardware_anything.cli mcp`. Install the Python package into the interpreter your client launches, then check it in that environment. A separate uvx run does not install it there.
+
+```sh
+python3 -m hardware_anything.cli doctor
+```
 
 Install as an Agent Skill:
 
