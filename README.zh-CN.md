@@ -1,8 +1,18 @@
 # Hardware-Anything (`hw`)
 
-[English](README.md) · **简体中文** · [PyPI](https://pypi.org/project/hardware-anything/) · [Releases](https://github.com/roamloop/hardware-anything/releases)
+[English](README.md) · **简体中文** · [在线 Modbus 读表工具](https://roamloop.github.io/meter/index.html#zh) · [PyPI](https://pypi.org/project/hardware-anything/) · [Glama MCP](https://glama.ai/mcp/servers/roamloop/hardware-anything) · [Releases](https://github.com/roamloop/hardware-anything/releases)
 
 一条命令把真实物理硬件接入 Claude Code、Codex、Cursor 或 OpenClaw——覆盖本机摄像头与电源、USB 串口 / ESP32、局域网 SCPI 仪器、Modbus TCP 仪表与 PLC、MQTT 3.1.1 传感器、Klipper 打印机、Shelly 继电器与受保护执行器，原生提供 CLI、MCP（11 个工具）、OpenMHS 与 Agent Skills。纯 Python 3.11+，零必需第三方运行时依赖。
+
+[**输入一次已知电压，读懂下一帧 →**](https://roamloop.github.io/meter/index.html#zh)
+
+第一条记录是 **229.80 V**。九分钟后，电表回了 `43 66 19 9A`。
+点一次，读出电压，再把这条读法交给你的 Agent。
+
+[![从公开记录解出 230.10 V，查看 MCP 参数](https://roamloop.github.io/meter/read.gif)](https://roamloop.github.io/meter/index.html#zh)
+
+也可以贴自己的请求、响应和表显。数据只在本页处理。
+生成的是 TCP 模板，串口电表需通过映射相同的网关使用。
 
 ## 30 秒快速上手
 

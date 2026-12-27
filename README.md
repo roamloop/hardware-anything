@@ -1,13 +1,19 @@
 <!-- mcp-name: io.github.roamloop/hardware-anything -->
 # Hardware-Anything (`hw`)
 
-**English** · [简体中文](https://github.com/roamloop/hardware-anything/blob/main/README.zh-CN.md) · [PyPI](https://pypi.org/project/hardware-anything/) · [Glama MCP](https://glama.ai/mcp/servers/roamloop/hardware-anything) · [Releases](https://github.com/roamloop/hardware-anything/releases)
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/roamloop/hardware-anything/main/assets/hero.svg" alt="Hardware-Anything architecture" width="920">
-</p>
+**English** · [简体中文](https://github.com/roamloop/hardware-anything/blob/main/README.zh-CN.md) · [Live Meter Decoder](https://roamloop.github.io/meter/) · [PyPI](https://pypi.org/project/hardware-anything/) · [Glama MCP](https://glama.ai/mcp/servers/roamloop/hardware-anything) · [Releases](https://github.com/roamloop/hardware-anything/releases)
 
 Give Claude Code, Codex, Cursor, or OpenClaw direct access to real physical hardware in one command — local cameras, host power, USB serial/ESP32, LAN SCPI lab instruments, Modbus TCP meters/PLCs, MQTT 3.1.1 sensors, Klipper printers, Shelly relays, and guarded robotic actuators — over CLI, native MCP (11 tools), OpenMHS, and Agent Skills. Pure Python 3.11+, zero required runtime dependencies.
+
+[**Give an agent its next meter reading →**](https://roamloop.github.io/meter/)
+
+The log says **229.80 V**. Nine minutes later the meter sends `43 66 19 9A`.
+Read that frame in your browser, then copy the matching CLI or MCP parameters.
+
+[![Replay a public Modbus trace, decode 230.10 V and inspect the MCP call](https://roamloop.github.io/meter/read.gif)](https://roamloop.github.io/meter/)
+
+Have a trace? Paste a read request, its reply and the number on the display.
+The decoder runs locally. A serial device needs a compatible gateway for the TCP command.
 
 ## 30-second quickstart
 
@@ -37,6 +43,10 @@ hw look --sim-fault frozen || test "$?" = 1
 ```
 
 ## Connect to real hardware
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/roamloop/hardware-anything/main/assets/hero.svg" alt="Hardware-Anything architecture" width="920">
+</p>
 
 ```sh
 # Discover local cameras, mics, power sensors, USB serial, and LAN mDNS devices
