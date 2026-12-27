@@ -3,7 +3,7 @@
   "name": "io.github.roamloop/hardware-anything",
   "title": "Hardware-Anything",
   "description": "Make local cameras, USB serial/ESP32, Feetech servos, and SCPI gear agent-native with safety.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "websiteUrl": "https://roamloop.github.io/",
   "repository": {
     "url": "https://github.com/roamloop/hardware-anything",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "hardware-anything",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "runtimeHint": "uvx",
       "packageArguments": [
         {

@@ -16,14 +16,20 @@ from .base import FreshnessMonitor
 
 
 def read_host_power() -> Dict[str, Any]:
-    """Read real macOS or Linux battery/AC telemetry without external dependencies."""
+    """Read macOS battery/AC telemetry or mark the reading as unavailable."""
     ts_ms = int(time.time() * 1000)
     system = platform.system()
     if system == "Darwin" and shutil.which("pmset"):
-        proc = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=3)
-        raw = (proc.stdout or "").strip()
+        try:
+            proc = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=3)
+            raw = (proc.stdout or "").strip() if proc.returncode == 0 else ""
+        except (OSError, subprocess.TimeoutExpired):
+            raw = ""
         pct_m = re.search(r"(\d+)%", raw)
         ac = "AC Power" in raw
+        if not (ac or "Battery Power" in raw):
+            return {"device_id": "sys:power:0", "simulation": False, "captured_ts_ms": ts_ms,
+                    "power_source": "unknown", "battery_percent": None, "charging": None, "raw": ""}
         charging = "charging;" in raw and "discharging" not in raw
         return {
             "device_id": "sys:power:0",
@@ -221,7 +227,10 @@ def analyze_frame_sequence(
         "checks": checks,
     }
     mean_luma = None
-    if luma_values:
+    if luma_values is not None and len(luma_values) != len(frames):
+        if final_ok:
+            base.update(liveness_ok=False, reason="luma_unavailable", decision="hold", may_actuate=False)
+    elif luma_values:
         mean_luma = round(sum(luma_values) / len(luma_values), 2)
         if mean_luma < min_luma:
             base["liveness_ok"] = False
@@ -318,14 +327,17 @@ def capture_verified_look(
             captured_seq.append((out_p.read_bytes(), int(res["captured_ts_ms"])))
             if keep_frames:
                 paths.append(str(out_p))
-            lv = _probe_gray_luma(out_p)
+            try:
+                lv = _probe_gray_luma(out_p)
+            except (OSError, subprocess.TimeoutExpired):
+                lv = None
             if lv is not None:
                 lumas.append(lv)
             if i + 1 < max(2, frames):
                 time.sleep(max(0.05, interval_ms / 1000.0))
 
         analysis = analyze_frame_sequence(
-            captured_seq, luma_values=lumas or None, device_alias=f"cam:{device_index}"
+            captured_seq, luma_values=lumas, device_alias=f"cam:{device_index}"
         )
         return {
             "ok": True,

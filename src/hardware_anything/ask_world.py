@@ -1,17 +1,15 @@
 """hw ask-world — Unified 'Device First -> Remote Node/Lab -> Human' physical query router.
 
-Enforces three hard invariants from 2026 field postmortems:
-1. Local/LAN Hardware First: zero cost, sub-second, real sensor ground truth whenever wired.
-2. MRTR Stateless Continuation: produces a cryptographic continuation token so agents can drop
-   long-lived connections while awaiting external lab/human verification.
-3. Anti-'Ralph Loop' Circuit Breaker + Owner Approval Gate: enforces hard budget ceilings,
-   max attempts, and explicit Maker-Checker approval before any paid external dispatch.
+Local sensor lookups and SQLite-backed continuation records. A SHA-256
+digest identifies the record. The caller is responsible for owner authorization
+and checking external evidence. No external dispatch or charging occurs here.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import secrets
 import sqlite3
@@ -71,9 +69,13 @@ class WorldRouter:
         owner_approved: bool = False,
         request_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        if budget_usd < 0.0 or budget_usd > 100.0:
+        if not 0.0 <= budget_usd <= 100.0:
             raise ValueError("budget_usd must be within [0.0, 100.0] safety ceiling")
-        if max_attempts < 1 or max_attempts > 5:
+        if type(allow_camera) is not bool:
+            raise ValueError("allow_camera must be a boolean")
+        if type(owner_approved) is not bool:
+            raise ValueError("owner_approved must be a boolean")
+        if type(max_attempts) is not int or not 1 <= max_attempts <= 5:
             raise ValueError("max_attempts must be within [1, 5] to prevent Ralph Loops")
 
         rid = request_id or f"wq_{int(time.time() * 1000)}_{secrets.token_hex(4)}"
@@ -83,7 +85,8 @@ class WorldRouter:
         ).fetchone()
         if existing:
             tier, status, bud, spent, att, max_att, tok, ev_json, rhash = existing
-            if att >= max_att and status not in {"RESOLVED_LOCAL", "VERIFIED"}:
+            # Replaying the creation result does not count as an external attempt.
+            if att > max_att and status not in {"RESOLVED_LOCAL", "VERIFIED"}:
                 return {
                     "request_id": rid,
                     "status": "CIRCUIT_BREAKER_TRIPPED",
@@ -95,6 +98,7 @@ class WorldRouter:
             return {
                 "request_id": rid,
                 "idempotent_replay": True,
+                **({"verification_scope": "caller_attested"} if status == "VERIFIED" else {}),
                 "tier": tier,
                 "status": status,
                 "budget_usd": bud,
@@ -113,6 +117,11 @@ class WorldRouter:
         # Tier 1A: Local Host Power Sensor ($0, real hardware)
         if POWER_RE.search(question):
             reading = read_host_power()
+            pct = reading.get("battery_percent")
+            source = reading.get("power_source")
+            available = source in {"AC", "Battery"} or pct is not None
+            status = "RESOLVED_LOCAL" if available else "NEEDS_ATTENTION"
+            battery = f"{pct}%" if pct is not None else "unavailable"
             obs_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             evidence = {
                 "source": "local_hardware",
@@ -127,13 +136,13 @@ class WorldRouter:
             evidence["evidence_id"] = f"ev_{rhash[:16]}"
             self._conn.execute(
                 "INSERT INTO world_requests (request_id, created_ts_ms, question, tier, status, budget_usd, spent_usd, attempts, max_attempts, continuation_token, evidence_json, receipt_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (rid, now_ms, question, "tier1_local_hardware", "RESOLVED_LOCAL", budget_usd, 0.0, 1, max_attempts, token, json.dumps(evidence), rhash),
+                (rid, now_ms, question, "tier1_local_hardware", status, budget_usd, 0.0, 1, max_attempts, token, json.dumps(evidence), rhash),
             )
             self._conn.commit()
             return {
                 "request_id": rid,
                 "tier": "tier1_local_hardware",
-                "status": "RESOLVED_LOCAL",
+                "status": status,
                 "simulation": False,
                 "source": "local_hardware",
                 "observed_at_iso": obs_iso,
@@ -141,14 +150,14 @@ class WorldRouter:
                 "uncertainty": "os_pmset_integer_percent",
                 "evidence_id": evidence["evidence_id"],
                 "cost_usd": 0.0,
-                "answer_summary": f"Power source: {reading['power_source']}, battery: {reading['battery_percent']}%",
+                "answer_summary": f"Power source: {source}, battery: {battery}",
                 "evidence": evidence,
                 "receipt_hash": rhash,
             }
 
         # Tier 1B: Local Camera (only captures live if allow_camera=True; otherwise guides explicit capture)
-        if VISION_RE.search(question) and any(d["kind"] == "camera" for d in devices):
-            cam_id = next(d["device_id"] for d in devices if d["kind"] == "camera")
+        cam_id = next((d["device_id"] for d in devices if d["kind"] in {"camera", "sensor.camera"}), None)
+        if VISION_RE.search(question) and cam_id:
             if allow_camera:
                 look = capture_verified_look(device_index=cam_id.split(":")[-1])
                 status = "RESOLVED_LOCAL" if look.get("ok") and look.get("liveness_ok") else "NEEDS_ATTENTION"
@@ -175,7 +184,7 @@ class WorldRouter:
                 "receipt_hash": rhash,
             }
 
-        # Tier 2/3: No local sensor covers the physical question -> emit signed MRTR world_request.v1 envelope
+        # Tier 2/3: No local sensor covers the physical question -> emit local MRTR world_request.v1 envelope
         tier = "tier2_remote_lab_or_node" if escalate_target else "tier3_human_or_lab_escalation"
         status = "READY_FOR_DISPATCH" if owner_approved else "PENDING_OWNER_APPROVAL"
         envelope = {
@@ -217,7 +226,7 @@ class WorldRouter:
         evidence_payload: Dict[str, Any],
         spent_usd: float = 0.0,
     ) -> Dict[str, Any]:
-        """Resume an MRTR world_request with verified external evidence and enforce budget ceiling."""
+        """Record caller-verified evidence once. The router cannot validate physical truth."""
         row = self._conn.execute(
             "SELECT request_id, budget_usd, spent_usd, attempts, max_attempts, status FROM world_requests WHERE continuation_token = ?",
             (continuation_token,),
@@ -225,21 +234,32 @@ class WorldRouter:
         if not row:
             raise KeyError("Unknown MRTR continuation_token")
         rid, bud, prev_spent, att, max_att, status = row
-        new_spent = round(prev_spent + spent_usd, 4)
+        if status != "READY_FOR_DISPATCH":
+            raise ValueError("Expected an approved external request with an unused token")
+        if not isinstance(evidence_payload, dict) or not evidence_payload:
+            raise ValueError("Expected a non-empty evidence record")
+        if not math.isfinite(spent_usd) or spent_usd < 0:
+            raise ValueError("spent_usd must be finite and non-negative")
+        new_spent = prev_spent + spent_usd
         if new_spent > bud:
             raise ValueError(f"External spend ${new_spent:.2f} exceeds hard cap ${bud:.2f}")
         new_att = att + 1
         if new_att > max_att + 1:
             raise ValueError(f"Circuit breaker tripped: attempts exceed max_attempts={max_att}")
         rhash = self._hash_record({"request_id": rid, "continuation_token": continuation_token, "evidence": evidence_payload, "spent_usd": new_spent})
-        self._conn.execute(
-            "UPDATE world_requests SET status = ?, spent_usd = ?, attempts = ?, evidence_json = ?, receipt_hash = ? WHERE request_id = ?",
-            ("VERIFIED", new_spent, new_att, json.dumps(evidence_payload), rhash, rid),
-        )
-        self._conn.commit()
+        # Only one writer may consume an approved request, even across processes.
+        with self._conn:
+            updated = self._conn.execute(
+                "UPDATE world_requests SET status = ?, spent_usd = ?, attempts = ?, evidence_json = ?, "
+                "receipt_hash = ? WHERE request_id = ? AND status = 'READY_FOR_DISPATCH'",
+                ("VERIFIED", new_spent, new_att, json.dumps(evidence_payload), rhash, rid),
+            )
+            if updated.rowcount != 1:
+                raise ValueError("External request has already been consumed")
         return {
             "request_id": rid,
             "status": "VERIFIED",
+            "verification_scope": "caller_attested",
             "spent_usd": new_spent,
             "budget_remaining_usd": round(bud - new_spent, 4),
             "evidence": evidence_payload,

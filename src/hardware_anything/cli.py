@@ -217,7 +217,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_wrap.add_argument("--out", type=Path, default=Path("./wrapped_hardware"), help="Output directory")
     p_wrap.add_argument("--verify", action="store_true", help="Execute the generated unittest safety suite immediately")
 
-    p_world = sub.add_parser("ask-world", help="Route a physical-world query: local hardware ($0) first, or signed MRTR lab/human escalation with budget & loop guards")
+    p_world = sub.add_parser("ask-world", help="Route a physical-world query: local hardware ($0) first, or prepare a local MRTR request without dispatch")
     p_world.add_argument("question", help="Physical-world question to answer")
     p_world.add_argument("--budget-usd", type=float, default=1.0, help="Hard USD budget ceiling [0..100]")
     p_world.add_argument("--max-attempts", type=int, default=2, help="Ralph-Loop retry cap [1..5]")

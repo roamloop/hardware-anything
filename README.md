@@ -1,60 +1,35 @@
 <!-- mcp-name: io.github.roamloop/hardware-anything -->
 # Hardware-Anything (`hw`)
 
-**English** · [简体中文](README.zh-CN.md) · [PyPI](https://pypi.org/project/hardware-anything/) · [Releases](https://github.com/roamloop/hardware-anything/releases)
+**English** · [简体中文](https://github.com/roamloop/hardware-anything/blob/main/README.zh-CN.md) · [PyPI](https://pypi.org/project/hardware-anything/) · [Releases](https://github.com/roamloop/hardware-anything/releases)
 
 <p align="center">
-  <img src="assets/hero.svg" alt="Hardware-Anything architecture" width="920">
+  <img src="https://raw.githubusercontent.com/roamloop/hardware-anything/main/assets/hero.svg" alt="Hardware-Anything architecture" width="920">
 </p>
 
-**Today's hardware serves humans. Tomorrow's users will be agents.**
+Test an agent's hardware decisions without connecting a device. Compile a simulated CLI from a preset, inspect its receipts and see how fresh, frozen and dark frames change the decision. Python 3.11+ with no required runtime dependencies.
 
-`Hardware-Anything` is the **CLI-Anything for the physical world**. It turns any device attached to your laptop, LAN, or lab bench — cameras, microphones, USB serial boards (ESP32, Arduino, Feetech STS3215/SO-101 servos), Klipper 3D printers, Shelly smart relays, SCPI/LXI instruments, or any OpenAPI/Markdown datasheet — into four clean agent surfaces from one zero-dependency runtime:
+## First run without devices
 
-- **Hardware Driver Compiler (`hw wrap`)** — turn any OpenAPI spec, SCPI/Markdown datasheet, live LAN HTTP/SCPI probe, or hardware preset into a tested, safety-enveloped standalone CLI + lean MCP manifest + OpenMHS descriptor + `SKILL.md` in 1 second
-- **Live Vision & Freshness Guard (`hw look`)** — capture consecutive frames and verify real pixel/byte change and luminance before actuation (catches frozen/replayed streams and covered lenses)
-- **Physical Query Router (`hw ask-world`)** — answers from local wired hardware ($0) first, or emits a signed MRTR `world_request.v1` escalation envelope with Owner Approval and anti-"Ralph Loop" budget/retry caps
-- **JSON CLI (`hw`) + Native MCP (`hw mcp`) + OpenMHS (`hw mhs`) + AAIF Skill** — shell-first zero token bloat, registered on PyPI and the Official MCP Registry (`io.github.roamloop/hardware-anything`)
-
-Zero external Python dependencies required (Python 3.11+ stdlib). Works in 10 seconds even without an external robot arm.
-
----
-
-## Try it in 10 seconds
-
-Install from PyPI in one command (Python 3.11+, zero external runtime dependencies):
+Use a new directory. The install needs PyPI access. The remaining commands use only synthetic inputs.
 
 ```sh
-pip install hardware-anything
-hw demo
-
-# Compile a safety-wrapped CLI + MCP + OpenMHS + SKILL.md driver and run its generated tests:
-hw wrap --preset scpi-psu --out /tmp/my-psu --verify
-
-# Verify live camera freshness (or test deterministic fault modes without touching a webcam):
-hw look --sim-fault frozen
-
-# Route a physical-world question (wired hardware first at $0, or signed MRTR escalation):
-hw ask-world "Check host AC power and battery level"
+python3 -m venv .venv
+.venv/bin/python -m pip install hardware-anything
+.venv/bin/hw wrap --preset scpi-psu --out out --verify
+.venv/bin/python out/scpi-psu/scpi_psu_driver.py call identify
+.venv/bin/hw look --sim-fault none
+.venv/bin/hw look --sim-fault frozen || test "$?" = 1
 ```
 
-Or run straight from a source checkout without installing:
+Expect `tests_verified: true` and a `DRY_RUN` receipt for `*IDN?`. The fresh simulation exits 0. The frozen simulation exits 1 with `decision: hold` and `may_actuate: false`. This last exit is intentional. On Windows use `.venv\Scripts` in place of `.venv/bin`.
 
-```sh
-git clone https://github.com/roamloop/hardware-anything.git
-cd hardware-anything
-PYTHONPATH=src python3 -B -m hardware_anything.cli demo
-```
+## What is live?
 
-What you see immediately on your own machine:
-1. **Real local device scan** — finds your built-in/USB cameras, microphones, USB serial ports, and host power sensor (`REAL`) alongside the declared virtual bench (`SIM`).
-2. **Frozen stream guard** — catches a camera that still reports `connected: true` while repeating a stuck frame (`may_actuate: false`).
-3. **Active physical self-calibration** — uses bounded low-force micro-probes to discover an unknown contact offset after remounting, then actuates reliably.
-4. **Hard endpoint safety block** — rejects an out-of-envelope `12.0 N` request before touching the actuator.
-5. **`UNKNOWN_OUTCOME` disconnect recovery** — writes intent to a SQLite WAL ledger before moving; if transport drops mid-command, blind retries are blocked until sensors reconcile real physical state.
-6. **Offline SHA-256 receipt chain** — every physical action produces a hash-chained receipt you can audit offline.
-
----
+- **Wrap** generates a CLI, tests, manifests and a skill. The generated transport is simulated, including `--live`, which exercises confirmation checks. Use trusted inputs and a fresh output directory for `--verify`. The optional `wrap --http` and `wrap --scpi` discovery probes do contact the requested host.
+- **Look** without a simulation flag requests camera access. The default capture directory is temporary. Use `--out-dir` only to retain images. Byte differences and brightness are heuristics. Never authorize motion from these flags alone.
+- **Ask-world** scans local devices. Camera capture requires `--allow-camera`. The fallback writes a local request with a continuation token and SHA-256 digest. There is no network dispatch, payment or digital signature. Keep the token and database private. `--approve` records the caller's assertion at creation. SDK status `VERIFIED` records caller-attested evidence once per approved request. It provides no independent check of the measurement.
+- **Demo** reads local device inventory and power status. Calibration, motion, disconnection recovery and the receipt chain run on a virtual bench. The stdio MCP server starts with `hardware-anything mcp`.
 
 ## Core commands
 
@@ -163,4 +138,4 @@ pip install -e ".[serial]"
 PYTHONPATH=src python3 -B -m unittest discover -s tests -v
 ```
 
-Licensed under [Apache-2.0](LICENSE).
+Licensed under [Apache-2.0](https://github.com/roamloop/hardware-anything/blob/main/LICENSE).

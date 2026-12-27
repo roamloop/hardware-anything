@@ -2,54 +2,29 @@
 
 [English](README.md) · **简体中文**
 
-**今天的硬件是为人设计的，明天的第一用户将是 AI Agent。**
+用模拟设备验证智能体的判断。先生成台式电源的命令行工具并检查回执，再观察画面冻结时程序如何拦截。运行需要 Python 3.11 或更高版本，无必装的第三方运行时依赖。
 
-`Hardware-Anything` 是**物理世界的 CLI-Anything**。它用一套零外部依赖的 Python 3.11+ 标准库运行时，把连在你电脑、局域网或实验台上的任意物理设备——摄像头、麦克风、USB 串口板（ESP32 / Arduino / 飞特 STS3215 / SO-101 舵机）、Klipper 3D 打印机、Shelly 智能继电器、SCPI/LXI 实验仪器，甚至一份 OpenAPI / Markdown 协议文档——一键变成四种标准 Agent 接口：
+## 无设备首跑
 
-- **通用硬件驱动编译器 (`hw wrap`)**：输入任意协议文档、实时局域网 HTTP/SCPI 探测或内置硬件模板，1 秒生成带端侧硬安全限幅、dry-run 保护、SQLite WAL 回执与自动化单测的独立 CLI + 精简 MCP + OpenMHS + `SKILL.md`
-- **实机视觉活体守卫 (`hw look`)**：连续多帧校验画面新鲜度、帧差变化与黑屏/遮挡，拦截“在线但画面卡死”的假连接
-- **现实世界查询路由 (`hw ask-world`)**：优先调本机/局域网真实硬件（\$0 零成本），无连线时自动签发带 MRTR 续传令牌、防死循环熔断与预算上限的 `world_request.v1` 委托单
-- **JSON CLI (`hw`) + 原生 MCP (`hw mcp`) + OpenMHS (`hw mhs`) + AAIF Skill**：已上架 PyPI 与官方 MCP Registry（`io.github.roamloop/hardware-anything`）
-
-仅需 Python 3.11+ 标准库，无需昂贵机械臂，10 秒即可在本机跑通。
-
----
-
-## 10 秒上手
-
-直接从 PyPI 一行安装（Python 3.11+，零外部运行时依赖）：
+在新目录执行。安装需要访问 PyPI，其余命令只使用合成输入。
 
 ```sh
-pip install hardware-anything
-hw demo
-
-# 1 秒编译任意硬件的安全 CLI + MCP + OpenMHS + SKILL.md 并自跑单测：
-hw wrap --preset scpi-psu --out /tmp/my-psu --verify
-
-# 连续帧活体检测（或无摄像头时的确定性故障演练）：
-hw look --sim-fault frozen
-
-# 物理世界查询路由（本机硬件 $0 优先，否则签发带熔断的外部委托单）：
-hw ask-world "Check host AC power and battery level"
+python3 -m venv .venv
+.venv/bin/python -m pip install hardware-anything
+.venv/bin/hw wrap --preset scpi-psu --out out --verify
+.venv/bin/python out/scpi-psu/scpi_psu_driver.py call identify
+.venv/bin/hw look --sim-fault none
+.venv/bin/hw look --sim-fault frozen || test "$?" = 1
 ```
 
-或免安装直接从源码运行：
+预期看到 `tests_verified: true` 和 `*IDN?` 的 `DRY_RUN` 回执。正常模拟退出码为 0。冻结模拟预期退出码为 1，并返回 `decision: hold` 和 `may_actuate: false`。
 
-```sh
-git clone https://github.com/roamloop/hardware-anything.git
-cd hardware-anything
-PYTHONPATH=src python3 -B -m hardware_anything.cli demo
-```
+## 能力边界
 
-在本机立刻可以看到 6 项完整闭环：
-1. **真实设备自动扫描**：自动识别本机真实摄像头、麦克风、USB 串口与电源传感器（标记 `REAL`），并与内置物理仿真台（标记 `SIM`）严格区分。
-2. **断流/卡死画面拦截**：即使摄像头仍报 `connected: true`，只要连续吐出重复冻结帧或时钟回退，立即置为 `may_actuate: false`。
-3. **换体主动微探自标定**：用受限低力微探自动找出未知接触偏移与刚度，并识别机械打滑，随后精准完成按压动作。
-4. **端侧硬安全拒绝**：模型请求超限 `12.0 N` 推力时，在触碰执行器之前直接硬拦截。
-5. **断连 `UNKNOWN_OUTCOME` 恢复**：动作前先写 SQLite WAL 意图日志；传输中途掉线时禁止盲目重发，必须先读取传感器状态完成对账。
-6. **离线 SHA-256 链式回执校验**：每次物理执行生成防篡改哈希链，可离线逐笔核验。
-
----
+- **wrap** 生成 CLI、测试、清单和技能。生成的驱动仅模拟传输，`--live` 用于演练确认流程。用可信输入和新的输出目录运行 `--verify`。可选探测参数 `wrap --http` 和 `wrap --scpi` 会连接指定主机。
+- **look** 省略模拟参数时请求摄像头访问权限。默认清理临时目录，要求留图时才用 `--out-dir`。亮度与字节变化只是线索，不能单独作为动作授权。
+- **ask-world** 枚举本机设备。只有显式使用 `--allow-camera` 才可取帧。未覆盖的问题会生成带续传令牌和 SHA-256 摘要的本地请求，不会自动外发、付款或进行数字签名。请保护令牌和数据库。`--approve` 记录调用方在创建请求时声明的批准。每个获批请求只能登记一次外部凭据，SDK 的 `VERIFIED` 仅表示调用方已确认，程序无法鉴别测量真伪。
+- **demo** 读取本机设备清单与电源状态，校准、运动、断连恢复和回执链均使用仿真台。用 `hardware-anything mcp` 启动标准输入输出 MCP 服务。
 
 ## 常用命令
 

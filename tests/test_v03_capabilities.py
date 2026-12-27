@@ -8,6 +8,7 @@ import socket
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from hardware_anything.ask_world import WorldRouter
@@ -173,7 +174,10 @@ class TestHardwareLookAndAskWorld(unittest.TestCase):
         self.assertEqual(black["reason"], "camera_covered_or_blackout")
         self.assertFalse(black["may_actuate"])
 
-    def test_ask_world_local_first_and_mrtr_escalation(self) -> None:
+    @patch("hardware_anything.ask_world.scan_all", return_value=[])
+    @patch("hardware_anything.ask_world.read_host_power",
+           return_value={"device_id": "sys:power:0", "power_source": "AC", "battery_percent": 80})
+    def test_ask_world_local_first_and_mrtr_escalation(self, power, scan) -> None:
         with tempfile.TemporaryDirectory() as td:
             router = WorldRouter(db_path=Path(td) / "world.sqlite3")
             try:
@@ -198,6 +202,10 @@ class TestHardwareLookAndAskWorld(unittest.TestCase):
                 tok = ext["continuation_token"]
                 self.assertTrue(tok.startswith("mrtr_"))
 
+                with self.assertRaisesRegex(ValueError, "approved"):
+                    router.record_external_evidence(tok, {"hours": "9-18"}, spent_usd=1.25)
+                approved = router.ask("Verify storefront opening hours", owner_approved=True, budget_usd=2.0)
+                tok = approved["continuation_token"]
                 # 3. Budget ceiling rejects overspend
                 with self.assertRaises(ValueError):
                     router.record_external_evidence(tok, {"photo_sha256": "abc"}, spent_usd=5.0)
@@ -206,6 +214,8 @@ class TestHardwareLookAndAskWorld(unittest.TestCase):
                 done = router.record_external_evidence(tok, {"photo_sha256": "abc", "hours": "9-18"}, spent_usd=1.25)
                 self.assertEqual(done["status"], "VERIFIED")
                 self.assertEqual(done["budget_remaining_usd"], 0.75)
+                with self.assertRaises(ValueError):
+                    router.record_external_evidence(tok, {"hours": "10-17"})
             finally:
                 router.close()
 

@@ -1,6 +1,6 @@
 {
   "name": "hardware-anything",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "description": "Inspect host sensors and test simulated contact, calibration and movement via MCP.",
   "license": "Apache-2.0",
   "skills": [

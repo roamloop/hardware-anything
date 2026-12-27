@@ -99,7 +99,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "hw_ask_world",
-        "description": "Route a physical-world query: answer locally from wired hardware ($0) first, or emit a signed MRTR escalation envelope with hard budget and retry caps.",
+        "description": "Route a physical-world query: answer locally from wired hardware ($0) first, or prepare a local MRTR request with budget limits. No external dispatch.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -179,7 +179,7 @@ def handle_mcp_request(req: Dict[str, Any], runtime: HardwareRuntime) -> Optiona
                         str(args["question"]),
                         budget_usd=float(args.get("budget_usd", 1.0)),
                         max_attempts=int(args.get("max_attempts", 2)),
-                        owner_approved=bool(args.get("owner_approved", False)),
+                        owner_approved=args.get("owner_approved", False),
                     )
                 finally:
                     router.close()
