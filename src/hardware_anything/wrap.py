@@ -245,6 +245,59 @@ PRESETS: Dict[str, Dict[str, Any]] = {
             },
         ],
     },
+    "modbus-meter": {
+        "title": "Modbus TCP Power & Environment Meter (Read-Only)",
+        "transport": "modbus",
+        "endpoint": "192.168.1.80:502",
+        "description": "Read-only Modbus TCP FC03/FC04 register telemetry with explicit station ID, 0-based offset, dtype/word order, scale, and engineering unit.",
+        "default_safety": {
+            "read_only": True,
+            "allowed_function_codes": [3, 4],
+            "require_explicit_unit": True,
+            "require_station_id_match": True,
+        },
+        "commands": [
+            {
+                "name": "read_input_register",
+                "kind": "read",
+                "transport": "modbus",
+                "summary": "Read approved FC04 input register with explicit station ID, 0-based address, dtype, and unit.",
+                "wire_command": "FC04 unit={unit_id} addr={address} dtype={dtype} scale={scale} unit_label={unit}",
+                "parameters": [
+                    {"name": "unit_id", "type": "integer", "min": 1, "max": 247, "required": True},
+                    {"name": "address", "type": "integer", "min": 0, "max": 65535, "required": True},
+                    {"name": "dtype", "type": "string", "enum": ["uint16", "int16", "uint32_be", "uint32_le", "int32_be", "int32_le", "float32_be", "float32_le"], "required": True},
+                    {"name": "scale", "type": "number", "min": 0.0001, "max": 10000.0, "required": True},
+                    {"name": "unit", "type": "string", "required": True},
+                ],
+            },
+        ],
+    },
+    "mqtt-sensor": {
+        "title": "MQTT 3.1.1 Single-Topic Telemetry Sensor (Read-Only)",
+        "transport": "mqtt",
+        "endpoint": "mqtt://192.168.1.90:1883",
+        "description": "Exact single-topic MQTT 3.1.1 read-only subscriber blocking wildcards (+/#) and rejecting stale retained messages by default.",
+        "default_safety": {
+            "read_only": True,
+            "forbid_wildcards": True,
+            "reject_retained_by_default": True,
+            "max_age_ms": 15000,
+        },
+        "commands": [
+            {
+                "name": "read_topic",
+                "kind": "read",
+                "transport": "mqtt",
+                "summary": "Read one fresh non-retained message from an approved exact MQTT topic.",
+                "wire_command": "SUBSCRIBE {topic} field={json_field}",
+                "parameters": [
+                    {"name": "topic", "type": "string", "required": True},
+                    {"name": "json_field", "type": "string", "required": True},
+                ],
+            },
+        ],
+    },
 }
 
 

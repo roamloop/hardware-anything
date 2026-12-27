@@ -57,6 +57,22 @@ BUILTIN_REGISTRY = [
         "description": "Rigol / Keysight / Tektronix LXI/SCPI lab instruments over TCP 5025",
     },
     {
+        "id": "modbus-tcp-meter",
+        "kind": "sensor.modbus",
+        "os": ["darwin", "linux", "windows"],
+        "transport": "modbus-tcp",
+        "status": "protocol_verified",
+        "description": "Read-only Modbus TCP (FC03/FC04) industrial meters & sensors with strict unit_id, dtype, scale, and engineering unit validation",
+    },
+    {
+        "id": "mqtt-311-telemetry",
+        "kind": "sensor.mqtt",
+        "os": ["darwin", "linux", "windows"],
+        "transport": "mqtt-3.1.1",
+        "status": "protocol_verified",
+        "description": "Read-only exact-topic MQTT 3.1.1 telemetry reader forbidding wildcards (+/#) and rejecting stale retained messages by default",
+    },
+    {
         "id": "klipper-moonraker",
         "kind": "printer.3d",
         "os": ["darwin", "linux", "windows"],

@@ -14,8 +14,11 @@ from . import __version__
 from .ask_world import WorldRouter
 from .calibrate import calibrate_linear_rig
 from .discovery import scan_all
+from .doctor import run_doctor
 from .drivers.camera import capture_camera_frame, capture_verified_look, read_host_power, verify_stream_liveness
 from .drivers.lan_scpi import inspect_moonraker_printer, inspect_shelly_relay, query_scpi_tcp
+from .drivers.modbus_tcp import DTYPE_REGS, read_modbus_tcp
+from .drivers.mqtt_client import read_mqtt_once
 from .drivers.serial_bus import analyze_serial_log, probe_serial_port
 from .drivers.servo_sts3215 import ServoLimits, build_safe_goal_position_packet
 from .drivers.virtual_rig import VirtualRigConfig
@@ -227,6 +230,30 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_world.add_argument("--request-id", default=None, help="Idempotency key")
     p_world.add_argument("--db", type=Path, default=None, help="SQLite WAL state database path")
 
+    p_modbus = sub.add_parser("modbus", help="Read-only Modbus TCP register query (FC03/FC04) with strict unit_id, dtype, scale, and unit contract")
+    p_modbus.add_argument("host")
+    p_modbus.add_argument("--port", type=int, default=502)
+    p_modbus.add_argument("--unit-id", type=int, required=True, help="Modbus station ID [1..247]")
+    p_modbus.add_argument("--address", type=int, required=True, help="0-based register offset [0..65535]")
+    p_modbus.add_argument("--fc", type=int, choices=[3, 4], default=4, help="Read function code: 3=holding, 4=input")
+    p_modbus.add_argument("--dtype", choices=sorted(DTYPE_REGS), default="uint16")
+    p_modbus.add_argument("--scale", type=float, default=1.0)
+    p_modbus.add_argument("--unit", required=True, help="Required physical unit (e.g. V, A, W, degC)")
+    p_modbus.add_argument("--mapping-version", default=None)
+
+    p_mqtt = sub.add_parser("mqtt", help="Read-only single-topic MQTT 3.1.1 telemetry reader (forbids +/# wildcards and retained stale messages by default)")
+    p_mqtt.add_argument("host")
+    p_mqtt.add_argument("topic", help="Exact approved MQTT topic (no '+' or '#' wildcards)")
+    p_mqtt.add_argument("--port", type=int, default=1883)
+    p_mqtt.add_argument("--field", default=None, help="Optional dotted JSON field to extract")
+    p_mqtt.add_argument("--ts-field", default=None, help="Optional JSON timestamp field for freshness validation")
+    p_mqtt.add_argument("--unit", default=None, help="Optional engineering unit label")
+    p_mqtt.add_argument("--max-age-ms", type=int, default=15000)
+    p_mqtt.add_argument("--allow-retained", action="store_true", help="Explicitly allow broker-retained cached message")
+    p_mqtt.add_argument("--timeout", type=float, default=5.0)
+
+    sub.add_parser("doctor", help="Check local OS, Python, SQLite WAL, ffmpeg, uvx, MCP tools, and discovered hardware readiness")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "demo":
@@ -393,6 +420,38 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 2
         finally:
             router.close()
+    if args.cmd == "modbus":
+        res = read_modbus_tcp(
+            args.host,
+            port=args.port,
+            unit_id=args.unit_id,
+            address=args.address,
+            function_code=args.fc,
+            dtype=args.dtype,
+            scale=args.scale,
+            unit=args.unit,
+            mapping_version=args.mapping_version,
+        )
+        _emit(res, True)
+        return 0 if res.get("ok") else 1
+    if args.cmd == "mqtt":
+        res = read_mqtt_once(
+            args.host,
+            args.topic,
+            port=args.port,
+            json_field=args.field,
+            ts_field=args.ts_field,
+            unit=args.unit,
+            max_age_ms=args.max_age_ms,
+            allow_retained=args.allow_retained,
+            timeout_s=args.timeout,
+        )
+        _emit(res, True)
+        return 0 if res.get("ok") else 1
+    if args.cmd == "doctor":
+        res = run_doctor()
+        _emit(res, True)
+        return 0 if res.get("ok") else 1
     return 0
 
 
