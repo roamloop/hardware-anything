@@ -1,0 +1,13 @@
+{
+  "name": "hardware-anything",
+  "version": "0.1.0",
+  "description": "Make any physical hardware agent-native: discovery, freshness verification, active calibration, endpoint safety, CLI + MCP + OpenMHS.",
+  "license": "Apache-2.0",
+  "skills": ["./skills/hardware-anything"],
+  "mcpServers": {
+    "hardware-anything": {
+      "command": "python3",
+      "args": ["-m", "hardware_anything.cli", "mcp"]
+    }
+  }
+}
