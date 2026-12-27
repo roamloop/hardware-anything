@@ -1,9 +1,9 @@
 ---
 name: hardware-anything
 description: Discover, verify freshness of, safely calibrate, and control real physical hardware (cameras, microphones, USB serial/ESP32/servos, power sensors, or virtual physics benches) via CLI, MCP, and OpenMHS endpoints with hard endpoint-enforced safety limits. Use when an AI agent needs to inspect or act in the physical world.
-version: 0.1.0
 license: Apache-2.0
 metadata:
+  version: "0.1.0"
   openclaw:
     requires:
       bins:

@@ -2,6 +2,10 @@
   "name": "hardware-anything",
   "version": "0.1.0",
   "description": "Make any physical hardware agent-native: discovery, freshness verification, active calibration, endpoint safety, CLI + MCP + OpenMHS.",
+  "author": {
+    "name": "RoamLoop Maintainers",
+    "url": "https://github.com/roamloop"
+  },
   "license": "Apache-2.0",
   "skills": ["./skills/hardware-anything"],
   "mcpServers": {
