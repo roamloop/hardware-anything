@@ -1,58 +1,92 @@
 # Hardware-Anything (`hw`)
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [PyPI](https://pypi.org/project/hardware-anything/) · [Releases](https://github.com/roamloop/hardware-anything/releases)
 
-用模拟设备验证智能体的判断。先生成台式电源的命令行工具并检查回执，再观察画面冻结时程序如何拦截。运行需要 Python 3.11 或更高版本，无必装的第三方运行时依赖。
+一条命令把真实物理硬件接入 Claude Code、Codex、Cursor 或 OpenClaw——覆盖本机摄像头与电源、USB 串口 / ESP32、局域网 SCPI 仪器、Modbus TCP 仪表与 PLC、MQTT 3.1.1 传感器、Klipper 打印机、Shelly 继电器与受保护执行器，原生提供 CLI、MCP（11 个工具）、OpenMHS 与 Agent Skills。纯 Python 3.11+，零必需第三方运行时依赖。
 
-## 无设备首跑
-
-在新目录执行。安装需要访问 PyPI，其余命令只使用合成输入。
+## 30 秒快速上手
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install hardware-anything
-.venv/bin/hw wrap --preset scpi-psu --out out --verify
-.venv/bin/python out/scpi-psu/scpi_psu_driver.py call identify
-.venv/bin/hw look --sim-fault none
-.venv/bin/hw look --sim-fault frozen || test "$?" = 1
+pip install hardware-anything
+hw doctor
+hw scan --json
 ```
 
-预期看到 `tests_verified: true` 和 `*IDN?` 的 `DRY_RUN` 回执。正常模拟退出码为 0。冻结模拟预期退出码为 1，并返回 `decision: hold` 和 `may_actuate: false`。
-
-## 能力边界
-
-- **wrap** 生成 CLI、测试、清单和技能。生成的驱动仅模拟传输，`--live` 用于演练确认流程。用可信输入和新的输出目录运行 `--verify`。可选探测参数 `wrap --http` 和 `wrap --scpi` 会连接指定主机。
-- **look** 省略模拟参数时请求摄像头访问权限。默认清理临时目录，要求留图时才用 `--out-dir`。亮度与字节变化只是线索，不能单独作为动作授权。
-- **ask-world** 枚举本机设备。只有显式使用 `--allow-camera` 才可取帧。未覆盖的问题会生成带续传令牌和 SHA-256 摘要的本地请求，不会自动外发、付款或进行数字签名。请保护令牌和数据库。`--approve` 记录调用方在创建请求时声明的批准。每个获批请求只能登记一次外部凭据，SDK 的 `VERIFIED` 仅表示调用方已确认，程序无法鉴别测量真伪。
-- **demo** 读取本机设备清单与电源状态，校准、运动、断连恢复和回执链均使用仿真台。用 `hardware-anything mcp` 启动标准输入输出 MCP 服务。
-
-## 常用命令
+手边暂时没有外接仪器？可在空目录直接体验零硬件编译与自检：
 
 ```sh
-# 扫描本机真实硬件 + 内置仿真台
-PYTHONPATH=src python3 -B -m hardware_anything.cli scan
-
-# 读取本机真实电源状态 / 拍摄一帧实机图像
-PYTHONPATH=src python3 -B -m hardware_anything.cli sense sys:power:0
-PYTHONPATH=src python3 -B -m hardware_anything.cli sense cam:avfoundation:0 --out /tmp/frame.jpg
-
-# 低力微探自标定（支持自定义偏移与打滑故障）
-PYTHONPATH=src python3 -B -m hardware_anything.cli calibrate --offset-mm 14.0 --force 0.8
-
-# 带幂等键的安全执行
-PYTHONPATH=src python3 -B -m hardware_anything.cli act --target-mm 16.5 --force-n 2.0 --command-id press-001
-
-# 诊断 ESP32 / 串口 JSONL 日志中的重启、时钟回退与采样丢帧
-PYTHONPATH=src python3 -B -m hardware_anything.cli serial-log trace.jsonl
-
-# 启动 MCP stdio 服务端（供 Claude Code / Codex / Cursor / OpenClaw 调用）
-PYTHONPATH=src python3 -B -m hardware_anything.cli mcp
-
-# 启动 OpenMHS 风格 HTTP JSON-RPC 2.0 端点
-PYTHONPATH=src python3 -B -m hardware_anything.cli mhs --port 7400
+hw wrap --preset scpi-psu --out /tmp/hw-psu --verify
+python3 /tmp/hw-psu/scpi-psu/scpi_psu_driver.py call identify
+hw look --sim-fault none
+hw look --sim-fault frozen || test "$?" = 1
 ```
 
----
+## 连接真实物理硬件
+
+```sh
+# 扫描本机摄像头、麦克风、电源、USB 串口与局域网 mDNS 设备
+hw scan --lan
+
+# 只读查询真实实验室仪器与工业现场设备
+hw scpi 192.168.1.50 --port 5025 --cmd "*IDN?"
+hw modbus 192.168.1.51 --unit-id 1 --address 100 --dtype float32_be --unit V
+hw mqtt 192.168.1.52 lab/rack1/env --field sensor.temp_c --ts-field ts_ms --unit degC
+hw lan shelly http://192.168.1.60
+hw lan moonraker http://192.168.1.61:7125
+
+# 读取本机电源或按需抓拍鲜活度校验帧
+hw sense sys:power:0
+hw look --device 0
+
+# 从内置预设、OpenAPI / SCPI / Markdown 手册或局域网实机一键编译 CLI + MCP + OpenMHS + SKILL.md
+hw wrap --preset modbus-meter --out ./drivers --verify
+hw wrap --spec ./device_datasheet.md --out ./drivers --verify
+hw wrap --http http://192.168.1.60 --out ./drivers --verify
+hw wrap --scpi 192.168.1.50:5025 --out ./drivers --verify
+
+# 优先用本机硬件免费（$0）回答物理世界问题，未覆盖时生成本地 MRTR 升级请求
+hw ask-world "check local battery power"
+```
+
+## 接入 Claude Code / Codex / Cursor / OpenClaw
+
+安装为跨框架 Agent Skill：
+
+```sh
+npx skills add roamloop/hardware-anything
+```
+
+或配置原生 MCP stdio 服务（提供 `hw_scan`、`hw_sense`、`hw_look`、`hw_modbus_read`、`hw_mqtt_read`、`hw_calibrate`、`hw_act_move`、`hw_estop`、`hw_verify_receipts`、`hw_ask_world`、`hw_doctor` 共 11 个工具）：
+
+```json
+{
+  "mcpServers": {
+    "hardware-anything": {
+      "command": "hw",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+扩展命令：
+
+```sh
+pip install "hardware-anything[serial]"   # 启用 USB 串口 / ESP32 实机探测
+hw mhs --port 7400                        # 启动 OpenMHS 0.9 JSON-RPC 2.0 端点
+hw ui --port 7410                         # 启动本机浏览器工作台
+hw calibrate --offset-mm 14.0 --force 0.8 # 主动低力探针自标定仿真台
+hw openenv-demo --seed 7                  # 运行 OpenEnv 物理标定与断连恢复幕
+hw servo-packet --id 1 --present 2048 --target 2200
+hw serial-log trace.jsonl
+```
+
+## 内置边界与可靠性
+
+- **实机与仿真严格区分**：实机返回 `simulation: false`；`hw wrap` 生成包与虚拟测试台明确标注 `simulation: true`（生成驱动中的 `--live` 仅演练确认链路，不发真实写指令）。
+- **工业协议只读契约**：`hw scpi` 仅允许单条 `?` 查询；`hw modbus` 仅支持 FC 03/04 并强制校验站号、事务号、字节序与物理单位；`hw mqtt` 禁用 `+`/`#` 通配符并默认跳过过期的 broker 留存包。
+- **底层鲜活度与断连恢复**：`hw look` 检查连续帧差异与亮度（默认临时目录自动清理，仅 `--out-dir` 留图；启发式指标不单独构成动作授权）；`hw act` 在端点强制力/行程包络并将 `UNKNOWN_OUTCOME` 写入 SQLite WAL，断连后须先核对传感器再重试。
+- **本地 `ask-world` 回退**：不自动外发网络或扣款；本地生成的 MRTR 令牌与数据库需妥善保管。
 
 ## 运行测试
 
