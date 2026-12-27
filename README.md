@@ -1,7 +1,7 @@
 <!-- mcp-name: io.github.roamloop/hardware-anything -->
 # Hardware-Anything (`hw`)
 
-**English** · [简体中文](https://github.com/roamloop/hardware-anything/blob/main/README.zh-CN.md) · [PyPI](https://pypi.org/project/hardware-anything/) · [Releases](https://github.com/roamloop/hardware-anything/releases)
+**English** · [简体中文](https://github.com/roamloop/hardware-anything/blob/main/README.zh-CN.md) · [PyPI](https://pypi.org/project/hardware-anything/) · [Glama MCP](https://glama.ai/mcp/servers/roamloop/hardware-anything) · [Releases](https://github.com/roamloop/hardware-anything/releases)
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/roamloop/hardware-anything/main/assets/hero.svg" alt="Hardware-Anything architecture" width="920">
@@ -69,7 +69,9 @@ Install from the RoamLoop Claude Code Plugin Marketplace:
 /plugin install hardware-anything@roamloop
 ```
 
-Or register the native MCP stdio server (`11` tools: `hw_scan`, `hw_sense`, `hw_look`, `hw_modbus_read`, `hw_mqtt_read`, `hw_calibrate`, `hw_act_move`, `hw_estop`, `hw_verify_receipts`, `hw_ask_world`, `hw_doctor`):
+Or register the native MCP stdio server (`11` tools: `hw_scan`, `hw_sense`, `hw_look`, `hw_modbus_read`, `hw_mqtt_read`, `hw_calibrate`, `hw_act_move`, `hw_estop`, `hw_verify_receipts`, `hw_ask_world`, `hw_doctor` — inspect online via [Glama MCP Directory](https://glama.ai/mcp/servers/roamloop/hardware-anything)):
+
+[![roamloop/hardware-anything MCP server](https://glama.ai/mcp/servers/roamloop/hardware-anything/badges/score.svg)](https://glama.ai/mcp/servers/roamloop/hardware-anything)
 
 ```json
 {
