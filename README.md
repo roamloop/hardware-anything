@@ -70,6 +70,11 @@ PYTHONPATH=src python3 -B -m hardware_anything.cli lan shelly http://192.168.1.6
 
 # 11. Run an OpenEnv-compatible stateful physical calibration & disconnect-recovery episode
 PYTHONPATH=src python3 -B -m hardware_anything.cli openenv-demo --seed 7
+
+# 12. Scan LAN mDNS devices (ESPHome, OctoPrint, LXI, IPP) & browse/scaffold Hardware-Hub drivers
+PYTHONPATH=src python3 -B -m hardware_anything.cli scan --lan
+PYTHONPATH=src python3 -B -m hardware_anything.cli hub
+PYTHONPATH=src python3 -B -m hardware_anything.cli init-driver esp32-relay --out /tmp
 ```
 
 ---

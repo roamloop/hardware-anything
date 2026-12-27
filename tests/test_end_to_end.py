@@ -19,6 +19,7 @@ from hardware_anything.drivers.lan_scpi import query_scpi_tcp
 from hardware_anything.drivers.serial_bus import analyze_serial_log
 from hardware_anything.drivers.servo_sts3215 import ServoLimits, build_safe_goal_position_packet, build_torque_disable_packet
 from hardware_anything.drivers.virtual_rig import VirtualLinearRig, VirtualRigConfig
+from hardware_anything.hub import BUILTIN_REGISTRY, init_driver_scaffold
 from hardware_anything.mcp_server import handle_mcp_request
 from hardware_anything.mhs_server import HardwareRuntime, serve_mhs_http
 from hardware_anything.openenv_adapter import HardwareOpenEnv
@@ -267,6 +268,14 @@ class HardwareAnythingTests(unittest.TestCase):
             st = json.loads(r.read().decode("utf-8"))
         self.assertIn("devices", st)
         self.assertTrue(st["chain"]["valid"])
+
+    def test_13_hardware_hub_registry_and_scaffold(self) -> None:
+        self.assertGreaterEqual(len(BUILTIN_REGISTRY), 9)
+        res = init_driver_scaffold("esp32-relay", Path(self._td.name))
+        self.assertTrue(res["created"])
+        self.assertEqual(res["id"], "esp32-relay")
+        for f in res["files"]:
+            self.assertTrue(Path(f).exists())
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ from .drivers.lan_scpi import inspect_moonraker_printer, inspect_shelly_relay, q
 from .drivers.serial_bus import analyze_serial_log, probe_serial_port
 from .drivers.servo_sts3215 import ServoLimits, build_safe_goal_position_packet
 from .drivers.virtual_rig import VirtualRigConfig
+from .hub import BUILTIN_REGISTRY, init_driver_scaffold
 from .mcp_server import serve_mcp_stdio
 from .mhs_server import HardwareRuntime, serve_mhs_http, serve_mhs_stdio
 from .openenv_adapter import HardwareOpenEnv
@@ -129,9 +130,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_demo = sub.add_parser("demo", help="Run zero-hardware end-to-end demo on this machine")
     p_demo.add_argument("--json", action="store_true")
 
-    p_scan = sub.add_parser("scan", help="Discover real local cameras, audio, USB serial/ESP32, power sensors, and virtual rig")
+    p_scan = sub.add_parser("scan", help="Discover real local cameras, audio, USB serial/ESP32, power sensors, LAN mDNS, and virtual rig")
     p_scan.add_argument("--no-sim", action="store_true")
+    p_scan.add_argument("--lan", action="store_true", help="Also browse local LAN via mDNS/Bonjour (ESPHome, OctoPrint, LXI, IPP)")
     p_scan.add_argument("--json", action="store_true")
+
+    p_hub = sub.add_parser("hub", help="List built-in Hardware-Hub drivers")
+    p_hub.add_argument("--json", action="store_true")
+
+    p_init = sub.add_parser("init-driver", help="Generate a safety-enveloped Hardware-Hub driver scaffold")
+    p_init.add_argument("name")
+    p_init.add_argument("--out", default=".")
 
     p_sense = sub.add_parser("sense", help="Read live state from a device (sys:power:0, cam:avfoundation:0, sim:linear-rig:0)")
     p_sense.add_argument("device_id")
@@ -194,13 +203,24 @@ def main(argv: Optional[List[str]] = None) -> int:
         run_demo(as_json=args.json)
         return 0
     if args.cmd == "scan":
-        devices = scan_all(include_sim=not args.no_sim)
+        devices = scan_all(include_sim=not args.no_sim, include_lan=args.lan)
         if args.json:
             _emit({"devices": devices}, True)
         else:
             for d in devices:
                 tag = "SIM" if d["simulation"] else "REAL"
                 print(f"[{tag:4s}] {d['device_id']:24s} | {d['kind']:16s} | {d['name']}")
+        return 0
+    if args.cmd == "hub":
+        if args.json:
+            _emit({"drivers": BUILTIN_REGISTRY}, True)
+        else:
+            for d in BUILTIN_REGISTRY:
+                print(f"{d['id']:24s} | {d['kind']:16s} | {d['status']:19s} | {d['description']}")
+        return 0
+    if args.cmd == "init-driver":
+        res = init_driver_scaffold(args.name, Path(args.out))
+        _emit(res, True)
         return 0
     if args.cmd == "sense":
         if args.device_id == "sys:power:0":

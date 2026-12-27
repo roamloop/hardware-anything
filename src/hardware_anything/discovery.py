@@ -1,4 +1,4 @@
-"""Zero-dependency real hardware auto-discovery for macOS and Linux."""
+"""Zero-dependency real hardware auto-discovery for macOS and Linux (local + LAN mDNS)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import platform
 import re
 import shutil
 import subprocess
+import time
 from typing import Any, Dict, List
 
 from .protocol import DeviceCapability
@@ -184,12 +185,65 @@ def virtual_rig_capability() -> DeviceCapability:
     )
 
 
-def scan_all(include_sim: bool = True) -> List[Dict[str, Any]]:
+def discover_lan_mdns(timeout_s: float = 1.2) -> List[DeviceCapability]:
+    """Bounded non-blocking mDNS/Bonjour scan for real LAN hardware (3D printers, ESPHome, LXI lab gear, printers)."""
+    devices: List[DeviceCapability] = []
+    services = [
+        ("_esphomelib._tcp", "iot.esphome", "ESPHome / ESP32 Node"),
+        ("_octoprint._tcp", "printer.3d", "OctoPrint 3D Printer"),
+        ("_lxi._tcp", "instrument.scpi", "LXI / SCPI Lab Instrument"),
+        ("_ipp._tcp", "printer.lan", "Network Printer (IPP)"),
+    ]
+    system = platform.system()
+    if system == "Darwin" and shutil.which("dns-sd"):
+        for svc, kind, label in services:
+            try:
+                proc = subprocess.Popen(
+                    ["dns-sd", "-B", svc, "local."],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                time.sleep(max(0.2, min(timeout_s / len(services), 0.5)))
+                proc.terminate()
+                try:
+                    out, _ = proc.communicate(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    out, _ = proc.communicate()
+            except Exception:
+                out = ""
+            seen_names: set[str] = set()
+            for line in out.splitlines():
+                if " Add " in line and svc in line:
+                    inst = line.split(svc, 1)[-1].strip()
+                    if inst and inst not in seen_names:
+                        seen_names.add(inst)
+                        slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", inst)[:48]
+                        devices.append(
+                            DeviceCapability(
+                                device_id=f"lan:{kind}:{slug}",
+                                name=f"{label}: {inst}",
+                                kind=kind,
+                                transport="mdns",
+                                simulation=False,
+                                address=f"{inst}.{svc}.local",
+                                actions=["inspect"],
+                                safety={"read_only": True},
+                                metadata={"service": svc, "instance": inst},
+                            )
+                        )
+    return devices
+
+
+def scan_all(include_sim: bool = True, include_lan: bool = False) -> List[Dict[str, Any]]:
     found: List[DeviceCapability] = []
     found.extend(discover_cameras())
     found.extend(discover_audio())
     found.extend(discover_serial_ports())
     found.extend(discover_system_sensors())
+    if include_lan:
+        found.extend(discover_lan_mdns())
     if include_sim:
         found.append(virtual_rig_capability())
     return [d.to_dict() for d in found]
