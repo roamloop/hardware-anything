@@ -60,7 +60,11 @@ def discover_cameras() -> List[DeviceCapability]:
                         )
                     )
     elif system == "Linux":
-        for idx, path in enumerate(sorted(glob.glob("/dev/video*"))):
+        for path in sorted(glob.glob("/dev/video*")):
+            node = re.fullmatch(r"/dev/video([0-9]+)", path)
+            if node is None:
+                continue
+            idx = node.group(1)
             devices.append(
                 DeviceCapability(
                     device_id=f"cam:v4l2:{idx}",

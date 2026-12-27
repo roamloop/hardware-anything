@@ -7,9 +7,10 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from . import __version__
+from .ask_world import WorldRouter
 from .calibrate import calibrate_linear_rig
 from .discovery import scan_all
-from .drivers.camera import capture_camera_frame, read_host_power
+from .drivers.camera import capture_camera_frame, capture_verified_look, read_host_power
 from .mhs_server import HardwareRuntime
 from .protocol import DeviceHaltedError, SafetyViolationError
 
@@ -84,6 +85,33 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "hw_look",
+        "description": "Capture consecutive frames from a local camera (or declared simulation fault) and verify liveness, motion diff, and non-blackout before actuation.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "device_index": {"type": "string", "default": "0"},
+                "sim_fault": {"type": "string", "enum": ["none", "frozen", "blackout"]},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "hw_ask_world",
+        "description": "Route a physical-world query: answer locally from wired hardware ($0) first, or emit a signed MRTR escalation envelope with hard budget and retry caps.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "question": {"type": "string"},
+                "budget_usd": {"type": "number", "minimum": 0.0, "maximum": 100.0, "default": 1.0},
+                "max_attempts": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2},
+                "owner_approved": {"type": "boolean", "default": False},
+            },
+            "required": ["question"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -139,6 +167,22 @@ def handle_mcp_request(req: Dict[str, Any], runtime: HardwareRuntime) -> Optiona
                     "chain": runtime.ledger.verify_chain(),
                     "unknown_outcomes": runtime.ledger.list_unknown_outcomes(),
                 }
+            elif name == "hw_look":
+                data = capture_verified_look(
+                    device_index=str(args.get("device_index", "0")),
+                    sim_fault=args.get("sim_fault"),
+                )
+            elif name == "hw_ask_world":
+                router = WorldRouter()
+                try:
+                    data = router.ask(
+                        str(args["question"]),
+                        budget_usd=float(args.get("budget_usd", 1.0)),
+                        max_attempts=int(args.get("max_attempts", 2)),
+                        owner_approved=bool(args.get("owner_approved", False)),
+                    )
+                finally:
+                    router.close()
             else:
                 return {
                     "jsonrpc": "2.0",

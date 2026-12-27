@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hardware-anything"
-version = "0.2.0"
+version = "0.3.0"
 description = "Make any physical hardware agent-native: zero-config device discovery, active calibration, endpoint safety, CLI + MCP + OpenMHS + Agent Skills."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
-authors = [{name = "RoamLoop Maintainers", email = "maintainers@roamloop.org"}]
+authors = [{name = "RoamLoop Maintainers"}]
 keywords = ["ai-agents", "mcp", "openmhs", "robotics", "hardware", "iot", "openclaw", "cli"]
 dependencies = []
 
@@ -19,6 +19,11 @@ serial = ["pyserial>=3.5"]
 [project.scripts]
 hw = "hardware_anything.cli:main"
 hardware-anything = "hardware_anything.cli:main"
+
+[project.urls]
+Homepage = "https://roamloop.github.io/"
+Repository = "https://github.com/roamloop/hardware-anything"
+Issues = "https://github.com/roamloop/hardware-anything/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,35 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" role="img" aria-label="Hardware-Anything architecture: Any physical device to CLI, MCP, OpenMHS, and Agent Skills through an endpoint safety guard">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" role="img" aria-label="Hardware-Anything v0.3 architecture: Any physical device or datasheet to CLI, MCP, OpenMHS, and Agent Skills through an endpoint safety guard">
   <rect width="920" height="340" rx="14" fill="#0b0f17"/>
   <rect x="16" y="16" width="888" height="308" rx="10" fill="none" stroke="#1f2a3d" stroke-width="1.5"/>
 
-  <text x="40" y="54" fill="#e6edf7" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="20" font-weight="700">Hardware-Anything (hw)</text>
-  <text x="292" y="54" fill="#7d8da8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="14">One runtime. Any device. Four agent-native surfaces.</text>
+  <text x="40" y="54" fill="#e6edf7" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="20" font-weight="700">Hardware-Anything v0.3 (hw)</text>
+  <text x="330" y="54" fill="#7d8da8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="14">CLI-Anything for physical hardware · PyPI + Official MCP Registry</text>
 
-  <!-- Left column: Real Hardware -->
-  <rect x="40" y="80" width="225" height="218" rx="10" fill="#121826" stroke="#253249"/>
-  <text x="58" y="108" fill="#38bdf8" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="700">PHYSICAL HARDWARE</text>
-  <text x="58" y="136" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• Cameras &amp; Microphones</text>
-  <text x="58" y="162" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• USB Serial / ESP32 / Arduino</text>
-  <text x="58" y="188" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• Feetech STS3215 / SO-101</text>
-  <text x="58" y="214" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• SCPI/LXI Lab Instruments</text>
-  <text x="58" y="240" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• Klipper 3D / Shelly / mDNS</text>
+  <!-- Left column: Real Hardware & Specs -->
+  <rect x="40" y="80" width="232" height="218" rx="10" fill="#121826" stroke="#253249"/>
+  <text x="58" y="108" fill="#38bdf8" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="700">DEVICES &amp; PROTOCOL SPECS</text>
+  <text x="58" y="136" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• Cameras &amp; Host Power</text>
+  <text x="58" y="162" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• USB Serial / ESP32 / STS3215</text>
+  <text x="58" y="188" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• SCPI / LXI Lab Instruments</text>
+  <text x="58" y="214" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• Klipper 3D / Shelly / Tasmota</text>
+  <text x="58" y="240" fill="#dce5f2" font-family="-apple-system,sans-serif" font-size="13.5">• OpenAPI &amp; SCPI Datasheets</text>
   <text x="58" y="272" fill="#fbbf24" font-family="ui-monospace,Menlo,monospace" font-size="12">+ Declared Virtual Rig (SIM)</text>
 
   <!-- Arrow 1 -->
-  <line x1="265" y1="189" x2="310" y2="189" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="272" y1="189" x2="310" y2="189" stroke="#38bdf8" stroke-width="2"/>
   <polygon points="310,183 322,189 310,195" fill="#38bdf8"/>
 
-  <!-- Middle column: Endpoint Safety & Calibration Core -->
+  <!-- Middle column: Endpoint Safety & Compiler Core -->
   <rect x="322" y="80" width="276" height="218" rx="10" fill="#101d2c" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="340" y="108" fill="#34d399" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="700">ENDPOINT SAFETY &amp; CALIBRATION</text>
+  <text x="340" y="108" fill="#34d399" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="700">ENDPOINT SAFETY &amp; COMPILER</text>
   <rect x="340" y="122" width="240" height="32" rx="6" fill="#0b1320" stroke="#223550"/>
-  <text x="352" y="143" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">Freshness Guard (catches frozen cams)</text>
+  <text x="352" y="143" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">hw wrap: Driver + Test Compiler</text>
   <rect x="340" y="162" width="240" height="32" rx="6" fill="#0b1320" stroke="#223550"/>
-  <text x="352" y="183" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">Active Micro-Probe Self-Calibration</text>
+  <text x="352" y="183" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">hw look: Freshness + Blackout</text>
   <rect x="340" y="202" width="240" height="32" rx="6" fill="#0b1320" stroke="#223550"/>
-  <text x="352" y="223" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">Force/Travel Envelope + E-STOP</text>
+  <text x="352" y="223" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">Active Calibration + E-STOP</text>
   <rect x="340" y="242" width="240" height="32" rx="6" fill="#0b1320" stroke="#223550"/>
-  <text x="352" y="263" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">SQLite WAL + UNKNOWN_OUTCOME</text>
+  <text x="352" y="263" fill="#e6edf7" font-family="ui-monospace,Menlo,monospace" font-size="12">SQLite WAL + MRTR Escalation</text>
 
   <!-- Arrow 2 -->
   <line x1="598" y1="189" x2="643" y2="189" stroke="#34d399" stroke-width="2"/>
@@ -38,10 +38,10 @@
   <!-- Right column: Agent Surfaces -->
   <rect x="655" y="80" width="225" height="218" rx="10" fill="#121826" stroke="#253249"/>
   <text x="673" y="108" fill="#a78bfa" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="700">AGENT-NATIVE SURFACES</text>
-  <text x="673" y="138" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw scan / sense / act</text>
-  <text x="673" y="166" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw mcp  (Claude/Codex)</text>
-  <text x="673" y="194" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw mhs  (OpenMHS RPC)</text>
-  <text x="673" y="222" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">SKILL.md (AAIF / OpenClaw)</text>
-  <text x="673" y="250" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw ui   (Web Workbench)</text>
-  <text x="673" y="276" fill="#34d399" font-family="ui-monospace,Menlo,monospace" font-size="12">+ OpenEnv RL Adapter</text>
+  <text x="673" y="138" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw wrap / look / demo</text>
+  <text x="673" y="166" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw ask-world  ($0 first)</text>
+  <text x="673" y="194" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw mcp  (Official MCP)</text>
+  <text x="673" y="222" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">hw mhs  (OpenMHS RPC)</text>
+  <text x="673" y="250" fill="#dce5f2" font-family="ui-monospace,Menlo,monospace" font-size="13">SKILL.md (AAIF / OpenClaw)</text>
+  <text x="673" y="276" fill="#34d399" font-family="ui-monospace,Menlo,monospace" font-size="12">+ Web UI &amp; OpenEnv RL</text>
 </svg>

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.roamloop/hardware-anything",
+  "title": "Hardware-Anything",
+  "description": "Make local cameras, USB serial/ESP32, Feetech servos, and SCPI gear agent-native with safety.",
+  "version": "0.3.0",
+  "websiteUrl": "https://roamloop.github.io/",
+  "repository": {
+    "url": "https://github.com/roamloop/hardware-anything",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "hardware-anything",
+      "version": "0.3.0",
+      "runtimeHint": "uvx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import time
 import urllib.request
@@ -13,11 +14,11 @@ def query_scpi_tcp(host: str, port: int = 5025, command: str = "*IDN?", timeout_
     """Query a real SCPI/LXI lab instrument (oscilloscope, DMM, programmable PSU) over raw TCP socket."""
     ts_ms = int(time.time() * 1000)
     cmd_clean = command.strip()
-    if not cmd_clean.endswith("?"):
+    if not re.fullmatch(r"(?:\*[A-Za-z][A-Za-z0-9]*|:?[A-Za-z][A-Za-z0-9_]*(?::[A-Za-z][A-Za-z0-9_]*)*)\?", cmd_clean):
         return {
             "ok": False,
             "error": "read_only_query_required_unless_armed",
-            "hint": "SCPI query commands must end with '?' (e.g., *IDN?, MEAS:VOLT:DC?).",
+            "hint": "Use one SCPI query header without parameters (e.g., *IDN?).",
             "captured_ts_ms": ts_ms,
         }
     try:

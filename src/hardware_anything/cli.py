@@ -11,9 +11,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import __version__
+from .ask_world import WorldRouter
 from .calibrate import calibrate_linear_rig
 from .discovery import scan_all
-from .drivers.camera import capture_camera_frame, read_host_power, verify_stream_liveness
+from .drivers.camera import capture_camera_frame, capture_verified_look, read_host_power, verify_stream_liveness
 from .drivers.lan_scpi import inspect_moonraker_printer, inspect_shelly_relay, query_scpi_tcp
 from .drivers.serial_bus import analyze_serial_log, probe_serial_port
 from .drivers.servo_sts3215 import ServoLimits, build_safe_goal_position_packet
@@ -24,6 +25,7 @@ from .mhs_server import HardwareRuntime, serve_mhs_http, serve_mhs_stdio
 from .openenv_adapter import HardwareOpenEnv
 from .protocol import DeviceHaltedError, ReceiptLedger, SafetyViolationError
 from .web_ui import serve_ui
+from .wrap import PRESETS, emit_wrapped_package, spec_from_file, spec_from_live_http, spec_from_live_scpi, spec_from_preset
 
 
 def _emit(payload: Any, as_json: bool) -> None:
@@ -115,7 +117,7 @@ def run_demo(as_json: bool = False) -> Dict[str, Any]:
         print(f"  5. Endpoint Safety Block : 12.0 N request -> BLOCKED ({unsafe_msg})")
         print(f"  6. Disconnect Recovery   : status={unk['status']} -> blind_retry_blocked={blind_retry_blocked} -> {reconciled['status']}")
         print(f"  7. Receipt Audit Chain   : valid={chain['valid']} ({chain['checked']} chained SHA-256 receipts)\n")
-        print("Next: hw scan --json | hw mcp | hw mhs --port 7400")
+        print("Next: hw scan --json | hw look --sim-fault none | hw wrap --preset scpi-psu --out /tmp/hw --verify | hw ask-world \"check power\"")
     return summary
 
 
@@ -179,10 +181,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ui.add_argument("--host", default="127.0.0.1")
     p_ui.add_argument("--port", type=int, default=7410)
 
-    p_scpi = sub.add_parser("scpi", help="Send a read-only SCPI query (? suffix) to a LAN/LXI lab instrument")
+    p_scpi = sub.add_parser("scpi", help="Send a TCP query to a LAN/LXI instrument (requires a trailing ?)")
     p_scpi.add_argument("host")
     p_scpi.add_argument("--port", type=int, default=5025)
-    p_scpi.add_argument("--cmd", default="*IDN?")
+    p_scpi.add_argument("--cmd", dest="scpi_query", metavar="QUERY", default="*IDN?")
 
     p_servo = sub.add_parser("servo-packet", help="Validate & build a safety-checked Feetech STS3215 / SO-101 move packet")
     p_servo.add_argument("--id", type=int, required=True)
@@ -196,6 +198,34 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_rl = sub.add_parser("openenv-demo", help="Run a multi-seed OpenEnv physical calibration + disconnect recovery episode")
     p_rl.add_argument("--seed", type=int, default=7)
+
+    p_look = sub.add_parser("look", help="Capture consecutive camera frames and verify live freshness vs frozen/blackout stream")
+    p_look.add_argument("--device", default="0", help="Camera index (default 0)")
+    p_look.add_argument("--frames", type=int, default=2)
+    p_look.add_argument("--interval-ms", type=int, default=350)
+    p_look.add_argument("--out-dir", type=Path, default=None)
+    p_look.add_argument("--sim-fault", choices=["none", "frozen", "blackout"], default=None, help="Run deterministic declared simulation fault without touching camera")
+
+    p_wrap = sub.add_parser("wrap", help="Compile any hardware preset, OpenAPI/SCPI/Markdown spec, or live LAN/SCPI device into a safety-wrapped CLI + MCP + OpenMHS + SKILL.md")
+    wrap_src = p_wrap.add_mutually_exclusive_group(required=True)
+    wrap_src.add_argument("--preset", choices=sorted(PRESETS), help="Generate from a built-in real hardware preset")
+    wrap_src.add_argument("--spec", type=Path, help="Path to OpenAPI JSON, hardware JSON, or Markdown/SCPI datasheet")
+    wrap_src.add_argument("--http", help="Safely probe a live LAN HTTP hardware endpoint (read-only GET)")
+    wrap_src.add_argument("--scpi", help="Safely probe a live LAN SCPI/LXI instrument via *IDN? (host or host:port)")
+    p_wrap.add_argument("--slug", default=None, help="Override generated package slug")
+    p_wrap.add_argument("--endpoint", default=None, help="Override device endpoint URI")
+    p_wrap.add_argument("--out", type=Path, default=Path("./wrapped_hardware"), help="Output directory")
+    p_wrap.add_argument("--verify", action="store_true", help="Execute the generated unittest safety suite immediately")
+
+    p_world = sub.add_parser("ask-world", help="Route a physical-world query: local hardware ($0) first, or signed MRTR lab/human escalation with budget & loop guards")
+    p_world.add_argument("question", help="Physical-world question to answer")
+    p_world.add_argument("--budget-usd", type=float, default=1.0, help="Hard USD budget ceiling [0..100]")
+    p_world.add_argument("--max-attempts", type=int, default=2, help="Ralph-Loop retry cap [1..5]")
+    p_world.add_argument("--allow-camera", action="store_true", help="Allow live local camera capture for visual questions")
+    p_world.add_argument("--escalate", default=None, help="Optional remote node / lab / human MCP target")
+    p_world.add_argument("--approve", action="store_true", help="Mark owner Maker-Checker approval for external dispatch")
+    p_world.add_argument("--request-id", default=None, help="Idempotency key")
+    p_world.add_argument("--db", type=Path, default=None, help="SQLite WAL state database path")
 
     args = parser.parse_args(argv)
 
@@ -280,7 +310,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         serve_ui(host=args.host, port=args.port)
         return 0
     if args.cmd == "scpi":
-        res = query_scpi_tcp(args.host, port=args.port, command=args.cmd)
+        res = query_scpi_tcp(args.host, port=args.port, command=args.scpi_query)
         _emit(res, True)
         return 0 if res.get("ok") else 1
     if args.cmd == "servo-packet":
@@ -318,6 +348,51 @@ def main(argv: Optional[List[str]] = None) -> int:
         finally:
             env.close()
         return 0
+    if args.cmd == "look":
+        res = capture_verified_look(
+            device_index=args.device,
+            frames=args.frames,
+            interval_ms=args.interval_ms,
+            out_dir=args.out_dir,
+            sim_fault=args.sim_fault,
+        )
+        _emit(res, True)
+        return 0 if res.get("ok") and res.get("liveness_ok") else 1
+    if args.cmd == "wrap":
+        try:
+            if args.preset:
+                spec = spec_from_preset(args.preset, endpoint=args.endpoint, slug=args.slug)
+            elif args.spec:
+                spec = spec_from_file(args.spec, slug=args.slug, endpoint=args.endpoint)
+            elif args.http:
+                spec = spec_from_live_http(args.http, slug=args.slug)
+            else:
+                spec = spec_from_live_scpi(args.scpi, slug=args.slug)
+            res = emit_wrapped_package(spec, out_dir=args.out, run_verify=args.verify)
+            _emit(res, True)
+            return 0 if res.get("ok") else 1
+        except Exception as exc:
+            _emit({"ok": False, "error": str(exc)}, True)
+            return 2
+    if args.cmd == "ask-world":
+        router = WorldRouter(db_path=args.db)
+        try:
+            res = router.ask(
+                args.question,
+                budget_usd=args.budget_usd,
+                max_attempts=args.max_attempts,
+                allow_camera=args.allow_camera,
+                escalate_target=args.escalate,
+                owner_approved=args.approve,
+                request_id=args.request_id,
+            )
+            _emit(res, True)
+            return 0
+        except Exception as exc:
+            _emit({"ok": False, "error": str(exc)}, True)
+            return 2
+        finally:
+            router.close()
     return 0
 
 

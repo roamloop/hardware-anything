@@ -39,6 +39,10 @@ class FreshnessMonitor:
         now = now_ms if now_ms is not None else int(time.time() * 1000)
         age_ms = max(0, now - captured_ts_ms)
         h = hashlib.sha256(payload).hexdigest()[:16]
+        if not payload:
+            return FreshnessResult(False, "empty_frame", h, age_ms, 0)
+        if captured_ts_ms > now:
+            return FreshnessResult(False, "future_timestamp", h, age_ms, 0)
         if self._last_ts_ms is not None and captured_ts_ms < self._last_ts_ms:
             return FreshnessResult(False, "clock_regression", h, age_ms, 0)
         if age_ms > self.max_age_ms:

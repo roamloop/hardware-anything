@@ -1,6 +1,7 @@
+<!-- mcp-name: io.github.roamloop/hardware-anything -->
 # Hardware-Anything (`hw`)
 
-**English** · [简体中文](README.zh-CN.md) · [Releases](https://github.com/roamloop/hardware-anything/releases)
+**English** · [简体中文](README.zh-CN.md) · [PyPI](https://pypi.org/project/hardware-anything/) · [Releases](https://github.com/roamloop/hardware-anything/releases)
 
 <p align="center">
   <img src="assets/hero.svg" alt="Hardware-Anything architecture" width="920">
@@ -8,12 +9,12 @@
 
 **Today's hardware serves humans. Tomorrow's users will be agents.**
 
-`Hardware-Anything` turns any physical device connected to your machine — cameras, microphones, USB serial boards (ESP32, Arduino, Feetech servos, SCPI lab gear), power sensors, or a built-in physics bench — into four clean agent interfaces from one runtime:
+`Hardware-Anything` is the **CLI-Anything for the physical world**. It turns any device attached to your laptop, LAN, or lab bench — cameras, microphones, USB serial boards (ESP32, Arduino, Feetech STS3215/SO-101 servos), Klipper 3D printers, Shelly smart relays, SCPI/LXI instruments, or any OpenAPI/Markdown datasheet — into four clean agent surfaces from one zero-dependency runtime:
 
-- **JSON CLI (`hw`)** — zero-bloat commands any coding agent can call from bash
-- **Native MCP Server (`hw mcp`)** — plug straight into Claude Code, Codex, Cursor, and OpenClaw
-- **OpenMHS JSON-RPC Endpoint (`hw mhs`)** — endpoint-enforced safety limits, latching E-stop, and SHA-256 chained receipts
-- **AAIF Agent Skill (`skills/hardware-anything/SKILL.md`)** — works across 70+ skill-compatible agent harnesses
+- **Hardware Driver Compiler (`hw wrap`)** — turn any OpenAPI spec, SCPI/Markdown datasheet, live LAN HTTP/SCPI probe, or hardware preset into a tested, safety-enveloped standalone CLI + lean MCP manifest + OpenMHS descriptor + `SKILL.md` in 1 second
+- **Live Vision & Freshness Guard (`hw look`)** — capture consecutive frames and verify real pixel/byte change and luminance before actuation (catches frozen/replayed streams and covered lenses)
+- **Physical Query Router (`hw ask-world`)** — answers from local wired hardware ($0) first, or emits a signed MRTR `world_request.v1` escalation envelope with Owner Approval and anti-"Ralph Loop" budget/retry caps
+- **JSON CLI (`hw`) + Native MCP (`hw mcp`) + OpenMHS (`hw mhs`) + AAIF Skill** — shell-first zero token bloat, registered on PyPI and the Official MCP Registry (`io.github.roamloop/hardware-anything`)
 
 Zero external Python dependencies required (Python 3.11+ stdlib). Works in 10 seconds even without an external robot arm.
 
@@ -21,11 +22,20 @@ Zero external Python dependencies required (Python 3.11+ stdlib). Works in 10 se
 
 ## Try it in 10 seconds
 
-Install directly from GitHub in one command (Python 3.11+, zero external runtime dependencies):
+Install from PyPI in one command (Python 3.11+, zero external runtime dependencies):
 
 ```sh
-pip install git+https://github.com/roamloop/hardware-anything.git
+pip install hardware-anything
 hw demo
+
+# Compile a safety-wrapped CLI + MCP + OpenMHS + SKILL.md driver and run its generated tests:
+hw wrap --preset scpi-psu --out /tmp/my-psu --verify
+
+# Verify live camera freshness (or test deterministic fault modes without touching a webcam):
+hw look --sim-fault frozen
+
+# Route a physical-world question (wired hardware first at $0, or signed MRTR escalation):
+hw ask-world "Check host AC power and battery level"
 ```
 
 Or run straight from a source checkout without installing:
@@ -94,7 +104,20 @@ PYTHONPATH=src python3 -B -m hardware_anything.cli init-driver esp32-relay --out
 
 ## Connect to Claude Code, Codex, Cursor, or OpenClaw
 
-Add to `.mcp.json`, `.cursor/mcp.json`, or your agent host config:
+Install directly as an Agent Skill (works across Claude Code, Codex, Cursor, OpenClaw, Gemini CLI):
+
+```sh
+npx skills add roamloop/hardware-anything
+```
+
+Or add the RoamLoop Claude Code Plugin Marketplace:
+
+```text
+/plugin marketplace add roamloop/roamloop
+/plugin install hardware-anything@roamloop
+```
+
+Or add the native MCP stdio server to `.mcp.json` / `.cursor/mcp.json`:
 
 ```json
 {

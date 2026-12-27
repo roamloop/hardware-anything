@@ -1,13 +1,19 @@
 {
   "name": "hardware-anything",
-  "version": "0.1.0",
-  "description": "Make any physical hardware agent-native via CLI, MCP, OpenMHS, and AAIF Agent Skills.",
+  "version": "0.2.0",
+  "description": "Inspect host sensors and test simulated contact, calibration and movement via MCP.",
   "license": "Apache-2.0",
-  "skills": ["./skills/hardware-anything"],
+  "skills": [
+    "./skills/hardware-anything"
+  ],
   "mcpServers": {
     "hardware-anything": {
       "command": "python3",
-      "args": ["-m", "hardware_anything.cli", "mcp"]
+      "args": [
+        "-m",
+        "hardware_anything.cli",
+        "mcp"
+      ]
     }
   }
 }
