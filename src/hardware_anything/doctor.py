@@ -1,4 +1,4 @@
-"""hw doctor — 3-second local environment, protocol, and hardware readiness diagnostic."""
+"""hw doctor — Local software checks with optional hardware discovery."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from .discovery import scan_all
 from .wrap import PRESETS
 
 
-def run_doctor() -> Dict[str, Any]:
+def run_doctor(*, discover: bool = False) -> Dict[str, Any]:
     """Inspect local OS/Python/tooling/WAL/MCP readiness without actuating hardware or capturing camera frames."""
     from .mcp_server import MCP_TOOLS
     py_ok = sys.version_info >= (3, 11)
@@ -37,8 +37,9 @@ def run_doctor() -> Dict[str, Any]:
     except Exception:
         wal_ok = False
 
-    devices = scan_all(include_sim=True)
-    real_devices = [d["device_id"] for d in devices if not d["simulation"]]
+    real_count = None
+    if discover:
+        real_count = sum(not d["simulation"] for d in scan_all(include_sim=True))
 
     checks = {
         "python_3_11_plus": py_ok,
@@ -55,8 +56,9 @@ def run_doctor() -> Dict[str, Any]:
         "platform": f"{platform.system()} {platform.machine()}",
         "python": platform.python_version(),
         "checks": checks,
-        "discovered_real_devices": real_devices,
+        "discovered_real_device_count": real_count,
+        "mcp_status": "static_tool_count_only",
         "mcp_tools_count": len(MCP_TOOLS),
         "wrap_presets": sorted(PRESETS),
-        "zero_hardware_quickstart": "hw wrap --preset scpi-psu --out /tmp/hw-psu --verify && hw look --sim-fault frozen",
+        "zero_hardware_quickstart": "hw look --sim-fault none",
     }

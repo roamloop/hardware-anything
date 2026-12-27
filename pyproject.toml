@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hardware-anything"
-version = "0.3.1"
-description = "Make any physical hardware agent-native: zero-config device discovery, active calibration, endpoint safety, CLI + MCP + OpenMHS + Agent Skills."
+version = "0.4.0"
+description = "Give AI agents direct access to real physical hardware: cameras, USB serial/ESP32, SCPI, Modbus TCP, MQTT 3.1.1, servos, CLI + MCP + OpenMHS + Agent Skills."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [{name = "RoamLoop Maintainers"}]
-keywords = ["ai-agents", "mcp", "openmhs", "robotics", "hardware", "iot", "openclaw", "cli"]
+keywords = ["ai-agents", "mcp", "openmhs", "robotics", "hardware", "iot", "modbus", "mqtt", "scpi", "openclaw", "cli"]
 dependencies = []
 
 [project.optional-dependencies]

@@ -264,10 +264,10 @@ PRESETS: Dict[str, Dict[str, Any]] = {
                 "summary": "Read approved FC04 input register with explicit station ID, 0-based address, dtype, and unit.",
                 "wire_command": "FC04 unit={unit_id} addr={address} dtype={dtype} scale={scale} unit_label={unit}",
                 "parameters": [
-                    {"name": "unit_id", "type": "integer", "min": 1, "max": 247, "required": True},
+                    {"name": "unit_id", "type": "integer", "min": 0, "max": 255, "required": True},
                     {"name": "address", "type": "integer", "min": 0, "max": 65535, "required": True},
-                    {"name": "dtype", "type": "string", "enum": ["uint16", "int16", "uint32_be", "uint32_le", "int32_be", "int32_le", "float32_be", "float32_le"], "required": True},
-                    {"name": "scale", "type": "number", "min": 0.0001, "max": 10000.0, "required": True},
+                    {"name": "dtype", "type": "string", "enum": ["uint16", "int16", "uint32_be", "uint32_le", "int32_be", "int32_le", "float32_be", "float32_le", "float32_dcba", "float32_badc"], "required": True},
+                    {"name": "scale", "type": "number", "required": True},
                     {"name": "unit", "type": "string", "required": True},
                 ],
             },
@@ -290,10 +290,11 @@ PRESETS: Dict[str, Dict[str, Any]] = {
                 "kind": "read",
                 "transport": "mqtt",
                 "summary": "Read one fresh non-retained message from an approved exact MQTT topic.",
-                "wire_command": "SUBSCRIBE {topic} field={json_field}",
+                "wire_command": "SUBSCRIBE {topic} field={json_field} timestamp={ts_field}",
                 "parameters": [
                     {"name": "topic", "type": "string", "required": True},
                     {"name": "json_field", "type": "string", "required": True},
+                    {"name": "ts_field", "type": "string", "required": True},
                 ],
             },
         ],
@@ -726,6 +727,19 @@ class GuardedWrapper:
                 continue
             val = args[name]
             ptype = p.get("type", "string")
+            if cmd.get("transport") in ("modbus", "mqtt"):
+                if ptype == "integer" and type(val) is not int:
+                    raise SafetyBlockedError("Expected integer")
+                if ptype == "number" and (type(val) not in (int, float) or not 0 < abs(val) <= 1.7976931348623157e308):
+                    raise SafetyBlockedError("Expected finite non-zero scale")
+                if ptype == "string" and (not isinstance(val, str) or not val.strip()):
+                    raise SafetyBlockedError("Expected nonempty string")
+                if name == "unit_id" and 247 < val < 255:
+                    raise SafetyBlockedError("Invalid Modbus station")
+                if name == "topic" and (val.strip() != val or any(c in val for c in "+#\\x00")):
+                    raise SafetyBlockedError("Exact topic required")
+                if name in ("ts_field", "json_field") and any(not key.strip() for key in val.split(".")):
+                    raise SafetyBlockedError("Expected a dotted JSON path")
             if ptype == "integer":
                 val = int(val)
             elif ptype == "number":
@@ -740,6 +754,9 @@ class GuardedWrapper:
                 raise SafetyBlockedError(f"Parameter '{{name}}'={{val}} exceeds safety maximum {{p['max']}}")
             validated[name] = val
 
+        if cmd.get("transport") == "modbus" and "address" in validated and "dtype" in validated:
+            if validated["address"] == 65535 and "32" in validated["dtype"]:
+                raise SafetyBlockedError("Register range overflow")
         # Special servo single-step jump guard if present_tick & target_tick exist
         max_step = cmd.get("safety_limits", {{}}).get("max_step_ticks")
         if max_step is not None and "present_tick" in validated and "target_tick" in validated:

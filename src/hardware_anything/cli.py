@@ -236,8 +236,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_modbus.add_argument("--unit-id", type=int, required=True, help="Modbus station ID [0..247 or 255]")
     p_modbus.add_argument("--address", type=int, required=True, help="0-based register offset [0..65535]")
     p_modbus.add_argument("--fc", type=int, choices=[3, 4], default=4, help="Read function code: 3=holding, 4=input")
-    p_modbus.add_argument("--dtype", choices=sorted(DTYPE_REGS), default="uint16")
-    p_modbus.add_argument("--scale", type=float, default=1.0)
+    p_modbus.add_argument("--dtype", choices=sorted(DTYPE_REGS), required=True, help="32-bit order: be ABCD, le CDAB, dcba DCBA, badc BADC")
+    p_modbus.add_argument("--scale", type=float, required=True)
     p_modbus.add_argument("--unit", required=True, help="Required physical unit (e.g. V, A, W, degC)")
     p_modbus.add_argument("--mapping-version", default=None)
     p_modbus.add_argument("--timeout", type=float, default=3.0)
@@ -247,13 +247,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_mqtt.add_argument("topic", help="Exact approved MQTT topic (no '+' or '#' wildcards)")
     p_mqtt.add_argument("--port", type=int, default=1883)
     p_mqtt.add_argument("--field", default=None, help="Optional dotted JSON field to extract")
-    p_mqtt.add_argument("--ts-field", default=None, help="Optional JSON timestamp field for freshness validation")
+    p_mqtt.add_argument("--ts-field", required=True, help="Source time path: epoch seconds/ms or offset ISO timestamp")
     p_mqtt.add_argument("--unit", default=None, help="Optional engineering unit label")
     p_mqtt.add_argument("--max-age-ms", type=int, default=15000)
     p_mqtt.add_argument("--allow-retained", action="store_true", help="Explicitly allow broker-retained cached message")
     p_mqtt.add_argument("--timeout", type=float, default=5.0)
 
-    sub.add_parser("doctor", help="Check local OS, Python, SQLite WAL, ffmpeg, uvx, MCP tools, and discovered hardware readiness")
+    p_doctor = sub.add_parser("doctor", help="Check local software and configured tool count")
+    p_doctor.add_argument("--discover", action="store_true", help="Opt in to hardware discovery and return a count only")
 
     args = parser.parse_args(argv)
 
@@ -451,7 +452,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         _emit(res, True)
         return 0 if res.get("ok") else 1
     if args.cmd == "doctor":
-        res = run_doctor()
+        res = run_doctor(discover=args.discover)
         _emit(res, True)
         return 0 if res.get("ok") else 1
     return 0

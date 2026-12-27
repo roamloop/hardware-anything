@@ -1,7 +1,7 @@
 {
   "name": "hardware-anything",
-  "version": "0.3.1",
-  "description": "Make any physical hardware agent-native: discovery, freshness verification, active calibration, endpoint safety, CLI + MCP + OpenMHS.",
+  "version": "0.4.0",
+  "description": "Connect AI agents to real physical hardware: cameras, USB serial/ESP32, SCPI, Modbus TCP, MQTT 3.1.1, servos, CLI + MCP + OpenMHS.",
   "author": {
     "name": "RoamLoop Maintainers",
     "url": "https://github.com/roamloop"

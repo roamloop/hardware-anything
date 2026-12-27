@@ -63,11 +63,13 @@ def _is_strict_int(val: Any) -> bool:
 
 def decode_registers(regs: List[int], dtype: str, scale: float = 1.0) -> float:
     """Decode raw 16-bit Modbus registers according to explicit signedness and byte/word order."""
-    if dtype not in DTYPE_REGS:
+    if not isinstance(dtype, str) or dtype not in DTYPE_REGS:
         raise ValueError(f"Unsupported dtype '{dtype}'. Allowed: {', '.join(sorted(DTYPE_REGS))}")
-    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) or scale == 0:
+    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not -1.7976931348623157e308 <= scale <= 1.7976931348623157e308 or scale == 0:
         raise ValueError("scale must be a finite non-zero number")
     expected = DTYPE_REGS[dtype]
+    if any(type(word) is not int or not 0 <= word <= 65535 for word in regs):
+        raise ValueError("Expected unsigned 16-bit register words")
     if len(regs) != expected:
         raise ValueError(f"dtype '{dtype}' requires {expected} register(s), got {len(regs)}")
 
@@ -109,16 +111,28 @@ def decode_registers(regs: List[int], dtype: str, scale: float = 1.0) -> float:
         # Exact decimal scaling prevents IEEE-754 drift (2305 * 0.1 -> 230.5) without truncating tiny scales like 1e-7.
         scaled = float(Decimal(raw_int) * Decimal(str(scale)))
     else:
-        scaled = float(Decimal(f"{raw_val:.7g}") * Decimal(str(scale))) if abs(scale) != 1.0 else raw_val
+        # Binary32 converts exactly to Python float. Scale before formatting, including -1.
+        scaled = raw_val * scale
 
+    if scaled == 0 and raw_val != 0:
+        raise ValueError("Scaled observation underflow")
     if not math.isfinite(scaled):
         raise ValueError("Scaled value is non-finite")
     return scaled
 
 
-def _recv_exact(sock: socket.socket, n: int) -> bytes:
+def _time_left(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Telemetry deadline expired")
+    return remaining
+
+
+def _recv_exact(sock: socket.socket, n: int, deadline: Optional[float] = None) -> bytes:
     buf = bytearray()
     while len(buf) < n:
+        if deadline is not None:
+            sock.settimeout(_time_left(deadline))
         chunk = sock.recv(n - len(buf))
         if not chunk:
             raise EOFError(f"Connection closed after {len(buf)}/{n} bytes")
@@ -130,11 +144,11 @@ def read_modbus_tcp(
     host: str,
     *,
     port: int = 502,
-    unit_id: int = 1,
-    address: int = 0,
+    unit_id: Optional[int] = None,
+    address: Optional[int] = None,
     function_code: int = 4,
-    dtype: str = "uint16",
-    scale: float = 1.0,
+    dtype: Optional[str] = None,
+    scale: Optional[float] = None,
     unit: str = "",
     mapping_version: Optional[str] = None,
     timeout_s: float = 3.0,
@@ -142,7 +156,7 @@ def read_modbus_tcp(
     """Perform a single read-only Modbus TCP register query (FC 03 or FC 04) with strict header verification."""
     err_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
-    if not host or not host.strip():
+    if not isinstance(host, str) or not host.strip():
         return {"ok": False, "simulation": False, "error": "invalid_host", "observed_at_iso": err_iso}
     if not _is_strict_int(port) or not (1 <= port <= 65535):
         return {"ok": False, "simulation": False, "error": "invalid_port", "observed_at_iso": err_iso}
@@ -170,7 +184,7 @@ def read_modbus_tcp(
             "detail": "0-based register address must be in [0, 65535]",
             "observed_at_iso": err_iso,
         }
-    if dtype not in DTYPE_REGS:
+    if not isinstance(dtype, str) or dtype not in DTYPE_REGS:
         return {
             "ok": False,
             "simulation": False,
@@ -178,7 +192,7 @@ def read_modbus_tcp(
             "detail": f"Allowed dtypes: {', '.join(sorted(DTYPE_REGS))}",
             "observed_at_iso": err_iso,
         }
-    if not unit or not unit.strip():
+    if not isinstance(unit, str) or not unit.strip():
         return {
             "ok": False,
             "simulation": False,
@@ -186,7 +200,7 @@ def read_modbus_tcp(
             "detail": "Explicit engineering unit (e.g. 'V', 'A', 'W', 'degC') is required by register contract.",
             "observed_at_iso": err_iso,
         }
-    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) or scale == 0:
+    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not -1.7976931348623157e308 <= scale <= 1.7976931348623157e308 or scale == 0:
         return {
             "ok": False,
             "simulation": False,
@@ -194,7 +208,7 @@ def read_modbus_tcp(
             "detail": "scale must be a finite non-zero number",
             "observed_at_iso": err_iso,
         }
-    if isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or not math.isfinite(timeout_s) or not (0.1 <= timeout_s <= 15.0):
+    if isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or not (0.1 <= timeout_s <= 15.0):
         return {
             "ok": False,
             "simulation": False,
@@ -212,15 +226,18 @@ def read_modbus_tcp(
             "observed_at_iso": err_iso,
         }
 
+    if mapping_version is not None and (not isinstance(mapping_version, str) or not mapping_version.strip()):
+        return {"ok": False, "simulation": False, "error": "invalid_mapping_version", "observed_at_iso": err_iso}
+    deadline = time.monotonic() + timeout_s
     tx_id = secrets.randbelow(65535) + 1
     req_frame = struct.pack(">HHHBBHH", tx_id, 0, 6, unit_id, function_code, address, reg_count)
     t0 = time.monotonic()
 
     try:
         with socket.create_connection((host.strip(), port), timeout=timeout_s) as sock:
-            sock.settimeout(timeout_s)
+            sock.settimeout(_time_left(deadline))
             sock.sendall(req_frame)
-            mbap = _recv_exact(sock, 7)
+            mbap = _recv_exact(sock, 7, deadline)
             rx_tx, rx_proto, rx_len, rx_unit = struct.unpack(">HHHB", mbap)
             if rx_proto != 0:
                 return {"ok": False, "simulation": False, "error": "invalid_protocol_id", "protocol_id": rx_proto, "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -230,7 +247,8 @@ def read_modbus_tcp(
                 return {"ok": False, "simulation": False, "error": "wrong_station_id", "expected_unit_id": unit_id, "received_unit_id": rx_unit, "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             if rx_len < 2 or rx_len > 254:
                 return {"ok": False, "simulation": False, "error": "invalid_pdu_length", "length": rx_len, "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-            pdu = _recv_exact(sock, rx_len - 1)
+            pdu = _recv_exact(sock, rx_len - 1, deadline)
+            _time_left(deadline)
     except Exception as exc:
         return {
             "ok": False,
@@ -249,7 +267,9 @@ def read_modbus_tcp(
 
     rx_fc = pdu[0]
     if rx_fc == (function_code | 0x80):
-        exc_code = pdu[1] if len(pdu) >= 2 else -1
+        if len(pdu) != 2:
+            return {"ok": False, "simulation": False, "error": "malformed_exception", "observed_at_iso": obs_iso}
+        exc_code = pdu[1]
         return {
             "ok": False,
             "simulation": False,

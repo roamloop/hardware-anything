@@ -34,7 +34,7 @@ hw scan --lan
 
 # Read live industrial & lab instruments (read-only by construction)
 hw scpi 192.168.1.50 --port 5025 --cmd "*IDN?"
-hw modbus 192.168.1.51 --unit-id 1 --address 100 --dtype float32_be --unit V
+hw modbus 192.168.1.51 --unit-id 1 --address 100 --dtype float32_be --scale 1 --unit V
 hw mqtt 192.168.1.52 lab/rack1/env --field sensor.temp_c --ts-field ts_ms --unit degC
 hw lan shelly http://192.168.1.60
 hw lan moonraker http://192.168.1.61:7125
@@ -97,7 +97,7 @@ hw serial-log trace.jsonl
 ## Boundaries & reliability built in
 
 - **Real vs simulated is always explicit**: live hardware returns `simulation: false`; generated `hw wrap` packages and virtual benches declare `simulation: true` (including generated `--live`, which exercises confirmation gates without sending real write traffic).
-- **Industrial read-only contracts**: `hw scpi` enforces single-query `?` commands; `hw modbus` allows FC 03/04 only and checks station ID, transaction ID, byte order, and engineering unit; `hw mqtt` blocks `+`/`#` wildcards and skips stale retained packets by default.
+- **Industrial read-only contracts**: `hw scpi` enforces single-query `?` commands; `hw modbus` allows FC 03/04 only and checks station ID, transaction ID, byte order, and engineering unit; `hw mqtt` blocks `+`/`#` wildcards and skips retained packets by default. Supply a source timestamp (epoch seconds/milliseconds or ISO with offset). A reading needs both a matching SUBACK and a fresh message. The CLI and MCP request QoS 0. Use an explicitly approved local broker only. The driver does not negotiate TLS.
 - **Freshness & crash recovery under the hood**: `hw look` checks consecutive frame differences and brightness before acting (default temp directory is cleaned up unless `--out-dir` is set; heuristics alone never authorize motion). `hw act` enforces endpoint force/stroke envelopes and writes `UNKNOWN_OUTCOME` to SQLite WAL so dropped links are reconciled before retrying.
 - **Local-only `ask-world` fallback**: `hw ask-world` never dispatches over the network or charges funds; keep generated local MRTR tokens and SQLite files private.
 

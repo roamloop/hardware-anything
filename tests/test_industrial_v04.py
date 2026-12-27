@@ -81,9 +81,11 @@ def _start_mock_mqtt_broker(messages):
                     if ptype != 8:
                         continue
                     pid = struct.unpack(">H", body[:2])[0]
-                    conn.sendall(b"\x90\x03" + struct.pack(">H", pid) + b"\x00")  # SUBACK QoS 0
+                    granted = body[-1]  # honor the requested maximum for this topic
+                    conn.sendall(b"\x90\x03" + struct.pack(">HB", pid, granted))
                     for item in messages:
                         pub_topic, payload, retained, delay_s, qos, truncate_pid = item
+                        qos = min(qos, granted)
                         if delay_s > 0:
                             time.sleep(delay_s)
                         if qos > 0 and truncate_pid:
@@ -127,6 +129,10 @@ class TestModbusTcpDriver(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_registers([10], "uint16", 0.0)  # zero scale rejected
 
+    def test_float_scaling_with_sign_and_adjacent_values(self) -> None:
+        self.assertEqual(decode_registers([0x41BC, 0], "float32_be", -1.0), -23.5)
+        self.assertEqual(decode_registers([0x3F80, 1], "float32_be", 2.0), 2.0 + 2.0**-22)
+
     def test_modbus_loopback_valid_and_faults(self) -> None:
         def _handler(tx: int, uid: int, fc: int, addr: int, count: int) -> bytes:
             if addr == 100:
@@ -157,28 +163,28 @@ class TestModbusTcpDriver(unittest.TestCase):
             self.assertTrue(ok["evidence_id"].startswith("ev_mb_"))
 
             # 2. Wrong station ID rejected
-            wrong_st = read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=200, function_code=4, dtype="uint16", unit="W")
+            wrong_st = read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=200, function_code=4, dtype="uint16", scale=1.0, unit="W")
             self.assertFalse(wrong_st["ok"])
             self.assertEqual(wrong_st["error"], "wrong_station_id")
 
             # 3. Exception code handled
-            exc = read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=300, function_code=4, dtype="uint16", unit="W")
+            exc = read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=300, function_code=4, dtype="uint16", scale=1.0, unit="W")
             self.assertFalse(exc["ok"])
             self.assertEqual(exc["exception_name"], "ILLEGAL_DATA_ADDRESS")
 
             # 4. NaN float rejected
-            nan = read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=400, function_code=4, dtype="float32_be", unit="V")
+            nan = read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=400, function_code=4, dtype="float32_be", scale=1.0, unit="V")
             self.assertFalse(nan["ok"])
             self.assertEqual(nan["error"], "non_finite_or_invalid_decode")
 
             # 5. Write FC, missing unit, zero scale, and bool traps hard-blocked before connecting
-            self.assertEqual(read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=100, function_code=6, dtype="uint16", unit="V")["error"], "read_only_function_code_required")
-            self.assertEqual(read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=100, function_code=4, dtype="uint16", unit="")["error"], "unit_required")
-            self.assertEqual(read_modbus_tcp("127.0.0.1", port=port, unit_id=True, address=100, function_code=4, dtype="uint16", unit="V")["error"], "invalid_unit_id")
+            self.assertEqual(read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=100, function_code=6, dtype="uint16", scale=1.0, unit="V")["error"], "read_only_function_code_required")
+            self.assertEqual(read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=100, function_code=4, dtype="uint16", scale=1.0, unit="")["error"], "unit_required")
+            self.assertEqual(read_modbus_tcp("127.0.0.1", port=port, unit_id=True, address=100, function_code=4, dtype="uint16", scale=1.0, unit="V")["error"], "invalid_unit_id")
             self.assertEqual(read_modbus_tcp("127.0.0.1", port=port, unit_id=1, address=100, function_code=4, dtype="uint16", scale=0.0, unit="V")["error"], "invalid_scale")
 
             # 6. CLI & MCP dispatch work end-to-end
-            rc = cli_main(["modbus", "127.0.0.1", "--port", str(port), "--unit-id", "255", "--address", "100", "--dtype", "float32_be", "--unit", "V"])
+            rc = cli_main(["modbus", "127.0.0.1", "--port", str(port), "--unit-id", "255", "--address", "100", "--dtype", "float32_be", "--scale", "1", "--unit", "V"])
             self.assertEqual(rc, 0)
 
             with tempfile.TemporaryDirectory() as td:
@@ -191,7 +197,7 @@ class TestModbusTcpDriver(unittest.TestCase):
                             "method": "tools/call",
                             "params": {
                                 "name": "hw_modbus_read",
-                                "arguments": {"host": "127.0.0.1", "port": port, "unit_id": 1, "address": 100, "dtype": "float32_be", "unit": "V"},
+                                "arguments": {"host": "127.0.0.1", "port": port, "unit_id": 1, "address": 100, "dtype": "float32_be", "scale": 1.0, "unit": "V"},
                             },
                         },
                         rt,
@@ -240,7 +246,7 @@ class TestMqttClientAndDoctor(unittest.TestCase):
             ]
         )
         try:
-            ok = read_mqtt_once("127.0.0.1", "lab/rack1/env", port=p_mixed, json_field="sensor.temp_c", ts_field="ts_ms", unit="degC", max_age_ms=10000, now_ms=now_ms)
+            ok = read_mqtt_once("127.0.0.1", "lab/rack1/env", port=p_mixed, subscription_qos=1, json_field="sensor.temp_c", ts_field="ts_ms", unit="degC", max_age_ms=10000, now_ms=now_ms)
             self.assertTrue(ok["ok"])
             self.assertEqual(ok["value"], 22.1)
             self.assertFalse(ok["retained"])
@@ -263,8 +269,8 @@ class TestMqttClientAndDoctor(unittest.TestCase):
         p_nan, stop3, s3, _ = _start_mock_mqtt_broker([("lab/nan", b'{"val": NaN}', False, 0.0, 0, False)])
         p_tr, stop4, s4, _ = _start_mock_mqtt_broker([("lab/trunc", b"", False, 0.0, 1, True)])
         try:
-            self.assertEqual(read_mqtt_once("127.0.0.1", "lab/nan", port=p_nan, json_field="val")["error"], "invalid_json_payload")
-            self.assertEqual(read_mqtt_once("127.0.0.1", "lab/trunc", port=p_tr)["error"], "malformed_publish_packet_id")
+            self.assertEqual(read_mqtt_once("127.0.0.1", "lab/nan", port=p_nan, ts_field="ts_ms", json_field="val")["error"], "invalid_json_payload")
+            self.assertEqual(read_mqtt_once("127.0.0.1", "lab/trunc", port=p_tr, subscription_qos=1, ts_field="ts_ms")["error"], "malformed_publish_packet_id")
         finally:
             stop3.set()
             s3.close()

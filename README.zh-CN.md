@@ -29,7 +29,7 @@ hw scan --lan
 
 # 只读查询真实实验室仪器与工业现场设备
 hw scpi 192.168.1.50 --port 5025 --cmd "*IDN?"
-hw modbus 192.168.1.51 --unit-id 1 --address 100 --dtype float32_be --unit V
+hw modbus 192.168.1.51 --unit-id 1 --address 100 --dtype float32_be --scale 1 --unit V
 hw mqtt 192.168.1.52 lab/rack1/env --field sensor.temp_c --ts-field ts_ms --unit degC
 hw lan shelly http://192.168.1.60
 hw lan moonraker http://192.168.1.61:7125
@@ -84,7 +84,7 @@ hw serial-log trace.jsonl
 ## 内置边界与可靠性
 
 - **实机与仿真严格区分**：实机返回 `simulation: false`；`hw wrap` 生成包与虚拟测试台明确标注 `simulation: true`（生成驱动中的 `--live` 仅演练确认链路，不发真实写指令）。
-- **工业协议只读契约**：`hw scpi` 仅允许单条 `?` 查询；`hw modbus` 仅支持 FC 03/04 并强制校验站号、事务号、字节序与物理单位；`hw mqtt` 禁用 `+`/`#` 通配符并默认跳过过期的 broker 留存包。
+- **工业协议只读契约**：`hw scpi` 仅允许单条 `?` 查询；`hw modbus` 仅支持 FC 03/04 并强制校验站号、事务号、字节序与物理单位；`hw mqtt` 禁用 `+`/`#` 通配符并默认跳过留存包。订阅确认与新鲜消息均到达才返回读数，时间戳用秒、毫秒或带时区的 ISO 时间。CLI 和 MCP 请求 QoS 0。仅连接获准使用的本地代理，驱动不协商 TLS。
 - **底层鲜活度与断连恢复**：`hw look` 检查连续帧差异与亮度（默认临时目录自动清理，仅 `--out-dir` 留图；启发式指标不单独构成动作授权）；`hw act` 在端点强制力/行程包络并将 `UNKNOWN_OUTCOME` 写入 SQLite WAL，断连后须先核对传感器再重试。
 - **本地 `ask-world` 回退**：不自动外发网络或扣款；本地生成的 MRTR 令牌与数据库需妥善保管。
 

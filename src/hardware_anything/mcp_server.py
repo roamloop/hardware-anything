@@ -123,22 +123,22 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "host": {"type": "string"},
                 "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 502},
-                "unit_id": {"type": "integer", "minimum": 0, "maximum": 255},
+                "unit_id": {"type": "integer", "anyOf": [{"minimum": 0, "maximum": 247}, {"const": 255}]},
                 "address": {"type": "integer", "minimum": 0, "maximum": 65535},
                 "function_code": {"type": "integer", "enum": [3, 4], "default": 4},
-                "dtype": {"type": "string", "enum": sorted(DTYPE_REGS), "default": "uint16"},
-                "scale": {"type": "number", "default": 1.0},
+                "dtype": {"type": "string", "enum": sorted(DTYPE_REGS)},
+                "scale": {"type": "number", "not": {"const": 0}},
                 "unit": {"type": "string", "minLength": 1},
                 "mapping_version": {"type": "string"},
                 "timeout_s": {"type": "number", "minimum": 0.1, "maximum": 10.0, "default": 3.0},
             },
-            "required": ["host", "unit_id", "address", "unit"],
+            "required": ["host", "unit_id", "address", "dtype", "scale", "unit"],
             "additionalProperties": False,
         },
     },
     {
         "name": "hw_mqtt_read",
-        "description": "Read-only single-topic MQTT 3.1.1 telemetry reader. Hard-rejects '+'/'#' wildcards and skips stale retained messages unless allow_retained=True.",
+        "description": "Read-only single-topic MQTT 3.1.1 telemetry reader. Hard-rejects '+'/'#' wildcards and skips all retained messages unless allow_retained=True.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -146,19 +146,19 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                 "topic": {"type": "string", "minLength": 1},
                 "port": {"type": "integer", "minimum": 1, "maximum": 65535, "default": 1883},
                 "json_field": {"type": "string"},
-                "ts_field": {"type": "string"},
+                "ts_field": {"type": "string", "minLength": 1, "description": "Source time path, epoch s/ms or offset ISO"},
                 "unit": {"type": "string"},
                 "max_age_ms": {"type": "integer", "minimum": 0, "default": 15000},
                 "allow_retained": {"type": "boolean", "default": False},
                 "timeout_s": {"type": "number", "minimum": 0.1, "maximum": 10.0, "default": 5.0},
             },
-            "required": ["host", "topic"],
+            "required": ["host", "topic", "ts_field"],
             "additionalProperties": False,
         },
     },
     {
         "name": "hw_doctor",
-        "description": "Run local OS, Python, SQLite WAL, ffmpeg, MCP, and hardware discovery readiness diagnostics without actuating hardware.",
+        "description": "Check Python, SQLite WAL, local software availability and MCP tool count. No hardware discovery.",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -189,8 +189,19 @@ def handle_mcp_request(req: Dict[str, Any], runtime: HardwareRuntime) -> Optiona
         return {"jsonrpc": "2.0", "id": rid, "result": {"tools": MCP_TOOLS}}
     if method == "tools/call":
         name = params.get("name")
-        args = params.get("arguments") or {}
+        args = params.get("arguments", {})
         try:
+            if name in ("hw_modbus_read", "hw_mqtt_read", "hw_doctor"):
+                spec = next(t["inputSchema"] for t in MCP_TOOLS if t["name"] == name)
+                if not isinstance(args, dict) or set(args).difference(spec["properties"]):
+                    raise ValueError("Unknown telemetry argument")
+                for key, val in args.items():
+                    expected = spec["properties"][key]["type"]
+                    allowed = {"integer": (int,), "number": (int, float), "string": (str,), "boolean": (bool,)}
+                    if type(val) not in allowed[expected]:
+                        raise ValueError(f"Invalid {key} type")
+                if "timeout_s" in args and not 0.1 <= args["timeout_s"] <= 10.0:
+                    raise ValueError("timeout_s must be in [0.1, 10]")
             if name == "hw_scan":
                 data: Any = {"devices": scan_all(include_sim=bool(args.get("include_sim", True)))}
             elif name == "hw_sense":
@@ -237,30 +248,9 @@ def handle_mcp_request(req: Dict[str, Any], runtime: HardwareRuntime) -> Optiona
                 finally:
                     router.close()
             elif name == "hw_modbus_read":
-                data = read_modbus_tcp(
-                    str(args["host"]),
-                    port=args.get("port", 502),
-                    unit_id=args["unit_id"],
-                    address=args["address"],
-                    function_code=args.get("function_code", 4),
-                    dtype=str(args.get("dtype", "uint16")),
-                    scale=args.get("scale", 1.0),
-                    unit=str(args["unit"]),
-                    mapping_version=args.get("mapping_version"),
-                    timeout_s=min(float(args.get("timeout_s", 3.0)), 10.0),
-                )
+                data = read_modbus_tcp(**args)
             elif name == "hw_mqtt_read":
-                data = read_mqtt_once(
-                    str(args["host"]),
-                    str(args["topic"]),
-                    port=args.get("port", 1883),
-                    json_field=args.get("json_field"),
-                    ts_field=args.get("ts_field"),
-                    unit=args.get("unit"),
-                    max_age_ms=args.get("max_age_ms", 15000),
-                    allow_retained=bool(args.get("allow_retained", False)),
-                    timeout_s=min(float(args.get("timeout_s", 5.0)), 10.0),
-                )
+                data = read_mqtt_once(**args)
             elif name == "hw_doctor":
                 data = run_doctor()
             else:
@@ -274,7 +264,7 @@ def handle_mcp_request(req: Dict[str, Any], runtime: HardwareRuntime) -> Optiona
                 "id": rid,
                 "result": {
                     "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, indent=2)}],
-                    "isError": False,
+                    "isError": name in ("hw_modbus_read", "hw_mqtt_read", "hw_doctor") and data.get("ok") is False,
                 },
             }
         except (SafetyViolationError, DeviceHaltedError, KeyError, ValueError, TypeError) as exc:
