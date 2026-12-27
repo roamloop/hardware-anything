@@ -62,14 +62,19 @@ PYTHONPATH=src python3 -B -m hardware_anything.cli ui --port 7410
 # 9. Validate a Feetech STS3215 / LeRobot SO-101 move packet against jump limits
 PYTHONPATH=src python3 -B -m hardware_anything.cli servo-packet --id 1 --present 2048 --target 2200
 
-# 10. Query a real LAN SCPI/LXI instrument or Klipper/Shelly device (read-only)
+# 10. Query a real LAN SCPI/LXI instrument, Modbus TCP register, MQTT topic, or Klipper/Shelly device (read-only)
 PYTHONPATH=src python3 -B -m hardware_anything.cli scpi 192.168.1.50 --port 5025 --cmd "*IDN?"
+PYTHONPATH=src python3 -B -m hardware_anything.cli modbus 192.168.1.51 --unit-id 1 --address 100 --dtype float32_be --unit V
+PYTHONPATH=src python3 -B -m hardware_anything.cli mqtt 192.168.1.52 lab/rack1/env --field sensor.temp_c --ts-field ts_ms --unit degC
 PYTHONPATH=src python3 -B -m hardware_anything.cli lan shelly http://192.168.1.60
 
-# 11. Run an OpenEnv-compatible stateful physical calibration & disconnect-recovery episode
+# 11. Run local environment & hardware readiness diagnostics (no actuation)
+PYTHONPATH=src python3 -B -m hardware_anything.cli doctor
+
+# 12. Run an OpenEnv-compatible stateful physical calibration & disconnect-recovery episode
 PYTHONPATH=src python3 -B -m hardware_anything.cli openenv-demo --seed 7
 
-# 12. Scan LAN mDNS devices (ESPHome, OctoPrint, LXI, IPP) & browse/scaffold Hardware-Hub drivers
+# 13. Scan LAN mDNS devices (ESPHome, OctoPrint, LXI, IPP) & browse/scaffold Hardware-Hub drivers
 PYTHONPATH=src python3 -B -m hardware_anything.cli scan --lan
 PYTHONPATH=src python3 -B -m hardware_anything.cli hub
 PYTHONPATH=src python3 -B -m hardware_anything.cli init-driver esp32-relay --out /tmp

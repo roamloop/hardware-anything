@@ -233,13 +233,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_modbus = sub.add_parser("modbus", help="Read-only Modbus TCP register query (FC03/FC04) with strict unit_id, dtype, scale, and unit contract")
     p_modbus.add_argument("host")
     p_modbus.add_argument("--port", type=int, default=502)
-    p_modbus.add_argument("--unit-id", type=int, required=True, help="Modbus station ID [1..247]")
+    p_modbus.add_argument("--unit-id", type=int, required=True, help="Modbus station ID [0..247 or 255]")
     p_modbus.add_argument("--address", type=int, required=True, help="0-based register offset [0..65535]")
     p_modbus.add_argument("--fc", type=int, choices=[3, 4], default=4, help="Read function code: 3=holding, 4=input")
     p_modbus.add_argument("--dtype", choices=sorted(DTYPE_REGS), default="uint16")
     p_modbus.add_argument("--scale", type=float, default=1.0)
     p_modbus.add_argument("--unit", required=True, help="Required physical unit (e.g. V, A, W, degC)")
     p_modbus.add_argument("--mapping-version", default=None)
+    p_modbus.add_argument("--timeout", type=float, default=3.0)
 
     p_mqtt = sub.add_parser("mqtt", help="Read-only single-topic MQTT 3.1.1 telemetry reader (forbids +/# wildcards and retained stale messages by default)")
     p_mqtt.add_argument("host")
@@ -431,6 +432,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             scale=args.scale,
             unit=args.unit,
             mapping_version=args.mapping_version,
+            timeout_s=args.timeout,
         )
         _emit(res, True)
         return 0 if res.get("ok") else 1

@@ -2,8 +2,8 @@
 
 Enforces strict IoT telemetry invariants:
 - Exact single topic only: hard-rejects '+' and '#' wildcards (prevents cross-tenant snooping).
-- Retained-message guard: detects the MQTT PUBLISH RETAIN bit and rejects stale retained messages by default.
-- Optional JSON field extraction and source-timestamp max-age / future-clock validation.
+- Retained-message guard: when allow_retained=False (default), skips broker-cached RETAIN=1 packets and waits for a live RETAIN=0 PUBLISH until timeout, distinguishing cached-only topics from silent topics.
+- Strict JSON parsing (rejects NaN/Infinity constants), dotted field extraction, and source-timestamp freshness/future-clock checks.
 """
 
 from __future__ import annotations
@@ -11,11 +11,16 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import math
 import secrets
 import socket
 import struct
 import time
 from typing import Any, Dict, Optional, Tuple
+
+
+def _is_strict_int(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
 
 
 def _encode_remaining_length(length: int) -> bytes:
@@ -78,10 +83,16 @@ def _extract_dotted(obj: Any, dotted_path: str) -> Tuple[bool, Any]:
     return True, cur
 
 
+def _reject_non_finite_json(constant: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant '{constant}' rejected")
+
+
 def _parse_ts_ms(val: Any) -> Optional[int]:
     if isinstance(val, bool):
         return None
     if isinstance(val, (int, float)):
+        if not math.isfinite(val):
+            return None
         if val > 1e12:
             return int(val)
         if val > 1e9:
@@ -117,11 +128,26 @@ def read_mqtt_once(
     now_ms: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Subscribe to one exact MQTT 3.1.1 topic, read a single PUBLISH message, and verify freshness."""
-    obs_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    mono_ns = time.monotonic_ns()
+    err_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
-    if not topic or not topic.strip() or "\x00" in topic:
-        return {"ok": False, "simulation": False, "error": "invalid_topic", "observed_at_iso": obs_iso}
+    if not host or not host.strip():
+        return {"ok": False, "simulation": False, "error": "invalid_host", "observed_at_iso": err_iso}
+    if not _is_strict_int(port) or not (1 <= port <= 65535):
+        return {"ok": False, "simulation": False, "error": "invalid_port", "observed_at_iso": err_iso}
+    if not _is_strict_int(max_age_ms) or max_age_ms < 0:
+        return {"ok": False, "simulation": False, "error": "invalid_max_age_ms", "observed_at_iso": err_iso}
+    if isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or not math.isfinite(timeout_s) or not (0.1 <= timeout_s <= 15.0):
+        return {"ok": False, "simulation": False, "error": "invalid_timeout", "detail": "timeout_s must be in [0.1, 15.0]", "observed_at_iso": err_iso}
+    if password is not None and username is None:
+        return {
+            "ok": False,
+            "simulation": False,
+            "error": "mqtt_password_requires_username",
+            "detail": "MQTT 3.1.1 §3.1.2.9 forbids setting Password without User Name.",
+            "observed_at_iso": err_iso,
+        }
+    if not topic or not topic.strip() or topic != topic.strip() or "\x00" in topic:
+        return {"ok": False, "simulation": False, "error": "invalid_topic", "observed_at_iso": err_iso}
     if "+" in topic or "#" in topic:
         return {
             "ok": False,
@@ -129,7 +155,7 @@ def read_mqtt_once(
             "error": "wildcard_topic_forbidden",
             "detail": "Single approved exact topic required; '+' and '#' wildcards are blocked to prevent cross-tenant snooping.",
             "topic": topic,
-            "observed_at_iso": obs_iso,
+            "observed_at_iso": err_iso,
         }
 
     client_id = f"hw_ro_{secrets.token_hex(6)}"
@@ -152,10 +178,13 @@ def read_mqtt_once(
     pub_topic = ""
     pub_payload = b""
     retained = False
+    skipped_retained_count = 0
+    sub_acked = False
+    got_publish = False
     deadline = time.monotonic() + timeout_s
 
     try:
-        with socket.create_connection((host, port), timeout=timeout_s) as sock:
+        with socket.create_connection((host.strip(), port), timeout=timeout_s) as sock:
             sock.settimeout(timeout_s)
             sock.sendall(connect_pkt)
             ptype, _, body = _read_packet(sock)
@@ -165,34 +194,68 @@ def read_mqtt_once(
                     "simulation": False,
                     "error": "mqtt_connack_rejected",
                     "return_code": body[1] if len(body) >= 2 else None,
-                    "observed_at_iso": obs_iso,
+                    "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 }
 
             sock.sendall(sub_pkt)
-            sub_acked = False
-            got_publish = False
 
             while time.monotonic() < deadline and not got_publish:
-                rem = max(0.1, deadline - time.monotonic())
+                rem = max(0.05, deadline - time.monotonic())
                 sock.settimeout(rem)
-                ptype, flags, body = _read_packet(sock)
+                try:
+                    ptype, flags, body = _read_packet(sock)
+                except (socket.timeout, TimeoutError, EOFError):
+                    if skipped_retained_count > 0:
+                        break
+                    raise
+
                 if ptype == 9:  # SUBACK
-                    if len(body) < 3 or body[2] == 0x80:
-                        return {"ok": False, "simulation": False, "error": "mqtt_subscribe_rejected", "topic": topic, "observed_at_iso": obs_iso}
+                    if len(body) != 3:
+                        return {"ok": False, "simulation": False, "error": "malformed_suback", "topic": topic, "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                    rx_pid = struct.unpack(">H", body[:2])[0]
+                    if rx_pid != packet_id:
+                        return {"ok": False, "simulation": False, "error": "suback_packet_id_mismatch", "expected_pid": packet_id, "received_pid": rx_pid, "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                    if body[2] not in (0x00, 0x01, 0x02):
+                        return {"ok": False, "simulation": False, "error": "mqtt_subscribe_rejected", "return_code": body[2], "topic": topic, "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                     sub_acked = True
                 elif ptype == 3:  # PUBLISH
                     qos = (flags >> 1) & 0x03
-                    retained = bool(flags & 0x01)
+                    if qos == 3:
+                        return {"ok": False, "simulation": False, "error": "malformed_publish_qos", "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                    pkt_retained = bool(flags & 0x01)
                     if len(body) < 2:
-                        return {"ok": False, "simulation": False, "error": "malformed_publish", "observed_at_iso": obs_iso}
+                        return {"ok": False, "simulation": False, "error": "malformed_publish", "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                     tlen = struct.unpack(">H", body[:2])[0]
                     idx = 2 + tlen
                     if idx > len(body):
-                        return {"ok": False, "simulation": False, "error": "malformed_publish_topic", "observed_at_iso": obs_iso}
-                    pub_topic = body[2:idx].decode("utf-8", errors="replace")
+                        return {"ok": False, "simulation": False, "error": "malformed_publish_topic", "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                    pkt_topic = body[2:idx].decode("utf-8", errors="replace")
                     if qos > 0:
+                        if idx + 2 > len(body):
+                            return {"ok": False, "simulation": False, "error": "malformed_publish_packet_id", "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                        pub_pid = body[idx : idx + 2]
                         idx += 2
+                        if qos == 1:
+                            try:
+                                sock.sendall(b"\x40\x02" + pub_pid)  # PUBACK
+                            except Exception:
+                                pass
+                    if pkt_topic != topic:
+                        return {
+                            "ok": False,
+                            "simulation": False,
+                            "error": "unexpected_topic",
+                            "expected_topic": topic,
+                            "received_topic": pkt_topic,
+                            "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        }
+                    if pkt_retained and not allow_retained:
+                        # Skip cached retained state and keep waiting for a live RETAIN=0 message until deadline.
+                        skipped_retained_count += 1
+                        continue
+                    pub_topic = pkt_topic
                     pub_payload = body[idx:]
+                    retained = pkt_retained
                     got_publish = True
 
             try:
@@ -205,38 +268,33 @@ def read_mqtt_once(
             "simulation": False,
             "error": "mqtt_io_failed",
             "detail": str(exc),
-            "host": host,
+            "host": host.strip(),
             "port": port,
             "topic": topic,
-            "observed_at_iso": obs_iso,
+            "observed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
 
+    obs_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mono_ns = time.monotonic_ns()
+
     if not got_publish:
+        if skipped_retained_count > 0:
+            return {
+                "ok": False,
+                "simulation": False,
+                "error": "retained_message_rejected",
+                "detail": "Broker delivered only RETAINED (potentially stale) message(s) before timeout; pass allow_retained=True only if cached state is explicitly acceptable.",
+                "topic": topic,
+                "retained": True,
+                "skipped_retained_count": skipped_retained_count,
+                "observed_at_iso": obs_iso,
+            }
         return {
             "ok": False,
             "simulation": False,
             "error": "mqtt_publish_timeout",
             "sub_acked": sub_acked,
             "topic": topic,
-            "observed_at_iso": obs_iso,
-        }
-    if pub_topic != topic:
-        return {
-            "ok": False,
-            "simulation": False,
-            "error": "unexpected_topic",
-            "expected_topic": topic,
-            "received_topic": pub_topic,
-            "observed_at_iso": obs_iso,
-        }
-    if retained and not allow_retained:
-        return {
-            "ok": False,
-            "simulation": False,
-            "error": "retained_message_rejected",
-            "detail": "Broker delivered a RETAINED (potentially stale) message; pass allow_retained=True only if cached state is explicitly acceptable.",
-            "topic": pub_topic,
-            "retained": True,
             "observed_at_iso": obs_iso,
         }
 
@@ -248,8 +306,8 @@ def read_mqtt_once(
 
     if json_field is not None or ts_field is not None:
         try:
-            parsed_json = json.loads(text_payload)
-        except json.JSONDecodeError as exc:
+            parsed_json = json.loads(text_payload, parse_constant=_reject_non_finite_json)
+        except (json.JSONDecodeError, ValueError) as exc:
             return {
                 "ok": False,
                 "simulation": False,
@@ -317,10 +375,11 @@ def read_mqtt_once(
 
     record = {
         "source": "mqtt_3_1_1",
-        "host": host,
+        "host": host.strip(),
         "port": port,
         "topic": pub_topic,
         "retained": retained,
+        "skipped_retained_count": skipped_retained_count,
         "json_field": json_field,
         "value": value,
         "unit": unit,

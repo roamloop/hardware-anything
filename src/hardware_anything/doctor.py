@@ -13,12 +13,12 @@ from typing import Any, Dict
 
 from . import __version__
 from .discovery import scan_all
-from .mcp_server import MCP_TOOLS
 from .wrap import PRESETS
 
 
 def run_doctor() -> Dict[str, Any]:
     """Inspect local OS/Python/tooling/WAL/MCP readiness without actuating hardware or capturing camera frames."""
+    from .mcp_server import MCP_TOOLS
     py_ok = sys.version_info >= (3, 11)
     ffmpeg_path = shutil.which("ffmpeg")
     pmset_path = shutil.which("pmset")
