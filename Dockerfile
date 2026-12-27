@@ -8,7 +8,7 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src ./src
 
-RUN pip install --no-cache-dir --no-build-isolation . && \
+RUN pip install --no-cache-dir . && \
     useradd --create-home --shell /bin/sh roamloop && \
     chown -R roamloop:roamloop /app
 
